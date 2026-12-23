@@ -757,3 +757,157 @@ h2 .stand {
   padding: 10px 14px;
   color: #ffd9cc !important;
 }
+
+/* ---------- Hochkant (Beta) */
+.hochseite {
+  display: grid;
+  grid-template-columns: minmax(0, min(420px, 44vh)) minmax(0, 460px);
+  justify-content: center;
+  align-items: start;
+  gap: 32px;
+}
+.hochseite[hidden] {
+  display: none;
+}
+.handy {
+  aspect-ratio: 9/16;
+  overflow: hidden;
+  position: relative;
+  border-radius: 28px;
+  outline: 8px solid #050608;
+  box-shadow: 0 0 0 9px var(--l);
+  background: #000;
+  margin: 9px;
+}
+.hbuehne {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1080px;
+  height: 1920px;
+  transform-origin: 0 0;
+  transform: scale(var(--hs, 0.35));
+  pointer-events: none;
+}
+.hbuehne > * {
+  position: absolute;
+  box-sizing: border-box;
+}
+.hbuehne > iframe {
+  left: 0;
+  top: 0;
+  width: 1080px;
+  height: 1920px;
+  border: 0;
+}
+.havatar {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: #fff;
+  font-weight: 700;
+  font-size: 32px;
+  line-height: 1.2;
+  border: 5px solid #ff8d6b;
+  border-radius: 90px 90px 0 0;
+  background: repeating-linear-gradient(135deg, #7a3b28 0 16px, #5c2a1b 16px 32px);
+}
+.hspiel {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 600;
+  font-size: 48px;
+  background: linear-gradient(135deg, #26324a, #4a2a55);
+}
+.hzone {
+  display: none;
+  left: 20px;
+  right: 20px;
+  top: 120px;
+  height: 1170px;
+  border: 6px dashed #f5f500;
+}
+.hzone span {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 6px 16px;
+  background: #f5f500;
+  color: #111;
+  font-weight: 700;
+  font-size: 32px;
+}
+.mit-zone .hzone {
+  display: block;
+}
+.htwitch {
+  display: none;
+  inset: 0;
+  color: #fff;
+  font-size: 40px;
+}
+.mit-twitch .htwitch {
+  display: block;
+}
+.hoben {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 120px;
+  padding: 0 36px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  background: linear-gradient(#000a, #0000);
+}
+.hoben i {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: #9147ff;
+}
+.hoben span {
+  margin-left: auto;
+  padding: 8px 32px;
+  border-radius: 40px;
+  background: #fff;
+  color: #111;
+  font-weight: 700;
+  font-size: 34px;
+}
+.hchat {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 1290px;
+  bottom: 0;
+  padding: 24px 36px 36px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: linear-gradient(#0000, #000b 45%);
+  text-shadow: 0 2px 6px #000;
+}
+.hchat p {
+  margin: 0 0 18px;
+}
+.heingabe {
+  margin-top: 14px;
+  padding: 18px 36px;
+  border-radius: 48px;
+  border: 3px solid #fff6;
+  color: #ffffffb8;
+}
+.hschalter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .hochseite {
+    grid-template-columns: minmax(0, 420px);
+  }
+}

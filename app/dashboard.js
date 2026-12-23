@@ -73,11 +73,13 @@ const S = {
   bars: $('main', { class: 'regie', hidden: true }),
   zugriff: $('main', { class: 'eng', hidden: true }),
   obs: $('main', { class: 'eng', hidden: true }),
+  hoch: $('main', { class: 'hochseite', hidden: true }),
 };
 app.append(...Object.values(S), $('p', { class: 'fuss' }, $('a', { href: 'https://github.com/TwixPi/toffelregie', target: '_blank', text: 'Code und Szenenwechsler von TwixPi' }))); // Pflicht laut LICENSE
 function navi() {
   const l = [['regie', 'Regie']];
   if (Z.ich.chef) l.push(['bars', 'Bars'], ['zugriff', 'Zugriff'], ['obs', 'Einrichten']);
+  if (Z.ich.chef && window.hochkant && hochBars().length) l.push(['hoch', 'Hochkant (Beta)']);
   if (!l.some((x) => x[0] === seite)) seite = 'regie';
   const w = Z.ich.chef ? Z.leute.filter((x) => x.stand === 'wartet').length : 0;
   const k = JSON.stringify([l, seite, w]);
@@ -501,6 +503,7 @@ function zugriffSeite() {
 let lk = '';
 function alles() {
   navi();
+  if (window.hochkant) hochkant();
   const lz = JSON.stringify([Z.chatda, !!Z.obs.bar, !!Z.obs.spiel, Z.bruecke.da, Z.ich.chef]);
   if (lk !== lz) {
     lk = lz;

@@ -121,11 +121,16 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
       if (!/^[a-z]{2,30}$/.test(id) || !/^[a-z0-9]+$/.test(k.datei)) throw Error('feste.json: „' + id + '“ passt nicht');
       // „inhalt“ hängt an der Adresse der Bar: Ändert sich die Datei, zeigt OBS nie mehr die alte aus seinem Zwischenspeicher
       const h = c.createHash('sha256');
-      for (const e of ['vorne', 'hinten', '1440p-vorne', '1440p-hinten']) {
+      for (const e of ['vorne', 'hinten', '1440p-vorne', '1440p-hinten', 'hoch-vorne', 'hoch-hinten']) {
         const f = path.join(BARS, `${k.datei}-${e}.html`);
         if (fs.existsSync(f)) h.update(fs.readFileSync(f));
       }
       FEST[id] = { name: text(k.name, 40), datei: k.datei, alerts: k.alerts, inhalt: h.digest('hex').slice(0, 8) };
+      // Hochkant (Beta): Plätze auf 1080 x 1920. Ohne die beiden Dateien gibt es keine Vorschau
+      if (k.hoch && ['vorne', 'hinten'].every((e) => fs.existsSync(path.join(BARS, `${k.datei}-hoch-${e}.html`)))) {
+        const p = ({ x, y, b, h }) => ({ x: Number(x), y: Number(y), b: Number(b), h: Number(h) });
+        FEST[id].hoch = { bildschirm: p(k.hoch.bildschirm), avatar: p(k.hoch.avatar) };
+      }
     }
   const eigen = (id) => (Object.hasOwn(Z.kulissen, id) ? Z.kulissen[id] : null),
     box = (ort) => (Object.hasOwn(Z.boxen, ort) ? Z.boxen[ort] : {}),

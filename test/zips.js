@@ -57,9 +57,10 @@ Z.material = (ort) => {
   const alerts = { x: 760, y: 50, b: 640, h: 285 };
   fs.writeFileSync(
     path.join(bars, 'feste.json'),
-    JSON.stringify({ weihnacht: { name: 'Weihnachtsbar', datei: 'weihnachtsbar', alerts }, silvester: { name: 'Silvesterbar', datei: 'silvesterbar', alerts } }),
+    JSON.stringify({ weihnacht: { name: 'Weihnachtsbar', datei: 'weihnachtsbar', alerts, hoch: { bildschirm: { x: 40, y: 718, b: 1000, h: 562 }, avatar: { x: 140, y: 372, b: 190, h: 270 } } }, silvester: { name: 'Silvesterbar', datei: 'silvesterbar', alerts } }),
   );
   for (const n of ['weihnachtsbar', 'silvesterbar']) for (const e of ['vorne', 'hinten']) fs.writeFileSync(path.join(bars, `${n}-${e}.html`), BAR + ' '.repeat(2e6));
+  for (const e of ['vorne', 'hinten']) fs.writeFileSync(path.join(bars, `weihnachtsbar-hoch-${e}.html`), BAR);
   for (const [datei, name, mehr] of [
     ['eins', 'Bar eins', {}],
     ['zwei', 'Bar zwei', {}],
