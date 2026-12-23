@@ -71,14 +71,14 @@ public static System.Collections.Generic.Dictionary<long, string> Liste(uint pid
   }
   [ToffelsRegie.Fenster]::Liste([uint32]$id).GetEnumerator() | ForEach-Object { [pscustomobject]@{ Id = $_.Key; Titel = $_.Value } }
 }
-# Ordentlich schließen wie mit dem X, nie abschießen. Das Fenster »Fehlende Dateien« zeigt OBS oft beim Start und lässt sich davor nicht schließen. Es zuzumachen ändert nichts
+# Ordentlich schließen wie mit dem X, nie abschießen. Die Fenster »Fehlende Dateien« und »Plugin-Fehler« zeigt OBS oft beim Start und lässt sich davor nicht schließen. Es zuzumachen ändert nichts
 function Close-Obs($obs) {
   if (-not $obs.Laeuft) { return }
   $p = $obs.Prozess
   for ($i = 0; $i -lt 10 -and -not $p.HasExited; $i++) {
     $l = @(Get-Fenster $p.Id)
     $extra = @($l | Where-Object { $_.Titel -notmatch '^OBS (Studio )?\d' })
-    $fehlt = @($extra | Where-Object { $_.Titel -match '^(Fehlende Dateien|Missing Files)$' })
+    $fehlt = @($extra | Where-Object { $_.Titel -match '^(Fehlende Dateien|Missing Files|Plugin-Fehler|Plugin Load Error)$' })
     if ($fehlt) { $fehlt | ForEach-Object { [ToffelsRegie.Fenster]::Schliessen($_.Id) }; Start-Sleep -Milliseconds 700; continue }
     if ($i % 4 -eq 0) { $l | Where-Object { $_.Titel -match '^OBS (Studio )?\d' } | ForEach-Object { [ToffelsRegie.Fenster]::Schliessen($_.Id) } }
     if ($p.WaitForExit(3000)) { break }
