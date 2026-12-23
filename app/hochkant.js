@@ -241,6 +241,7 @@ S.hoch.append(
         'Verbinden und unten bei „Hochkant (Beta)“ auf „Hochkant einbauen“ drücken.',
         'In OBS unter Einstellungen → Stream „Enhanced Broadcasting“ anhaken und als zusätzliche Leinwand „Aitum Vertical“ wählen.',
       ),
+      $('p', { class: 'klein', text: 'Für die virtuelle Kamera baut die Datei auf Wunsch die Szene „Regie Kamera“. Sie zeigt breit, hochkant oder beides, umgeschaltet wird auf der Seite „Regie“.' }),
       $('p', { class: 'klein', text: 'Twitch nennt dafür mindestens 12,5 Mbit/s Upload. Den Chat legt Twitch selbst über das Bild, darum hat die Hochkant-Bar keine Chat-Tafel.' }),
     ),
   ),

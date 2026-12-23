@@ -479,6 +479,14 @@ function barsSeite() {
               ),
         ]
       : []),
+    ...(Q.id && !gesperrt
+      ? [
+          knopf('Link zu dieser Szene', () => {
+            const s = Z.szenenlinks.find((x) => x.id === Q.id);
+            if (s) kopiere(s.link, `Link für „${s.name}“ kopiert`);
+          }),
+        ]
+      : []),
     ...(e
       ? [
           knopf('Umbenennen', () => {

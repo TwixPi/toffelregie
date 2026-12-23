@@ -536,7 +536,9 @@ function alles() {
     zugriffSeite();
     einrichtenSeite();
     barsSeite();
+    linksMalen();
   }
+  kameraMalen();
   zusatz();
 }
 const q = new EventSource('/strom');

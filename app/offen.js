@@ -39,7 +39,8 @@ module.exports = ({ kopf, esc, pfad, basis, betreiber, quelle, cloudflare }) => 
 <p>Die Datei kann:</p>
 <ul>
 <li>Quellen verschieben, zuschneiden und in der Größe ändern, und zwar nur die, die du in ihr freigibst. Hast du deinen Avatar in OBS selbst zugeschnitten, bleibt das Weggeschnittene immer weg.</li>
-<li>Vier eigene Quellen mit dem Namen „Regie …“ anlegen und wieder entfernen, und beim Einrichten die Reihenfolge von ihnen, Avatar und Alerts richtig stellen.</li>
+<li>Eigene Quellen mit dem Namen „Regie …“ anlegen und wieder entfernen, und beim Einrichten die Reihenfolge von ihnen, Avatar und Alerts richtig stellen.</li>
+<li>Auf Wunsch eine eigene Szene „Regie Kamera“ für die virtuelle Kamera anlegen (Beta). Darin liegen deine Bar-Szene und deine Hochkant-Szene, die Regie stellt nur ein, welche davon man dort sieht. Ob die virtuelle Kamera läuft, entscheidest allein du in OBS.</li>
 <li>Ihre eigenen zwei Bar-Quellen eine Sekunde lang unsichtbar neben das Bild deiner Gameplay-Szene legen, wenn die Bar wechselt, während du spielst. Sonst sähe man beim Umschalten kurz die alte Bar.</li>
 <li>Sehen, welche Szene gerade läuft und welche Quellen in deinen Szenen liegen. Das braucht sie, um die freigegebenen zu finden.</li>
 <li>Auf Knopfdruck beim Einrichten Bilder deines Avatars und deiner Alerts machen, um sie auszumessen. Die Bilder bleiben im Fenster auf deinem PC. Gemerkt werden nur ein paar Zahlen.</li>
@@ -77,6 +78,7 @@ ${cloudflare ? '<p>Die Verbindung zur Webseite läuft über Cloudflare, wie bei 
 <h2>Was im Bild landen kann</h2>
 <ul>
 <li>Lässt du deine KI einrichten, bekommt sie nur einen Einmal-Code (30 Minuten, einmal einlösbar, nur du kannst ihn machen). Das Skript dazu löst ihn ein, legt den Regie-Link mit deinem Windows-Konto verschlüsselt ab und zeigt weder ihn noch dein OBS-Passwort an. Was die KI selbst auf deinem PC darf, entscheidest du bei ihr, nicht wir. Vor jeder Änderung macht das Skript eine Sicherung: <a href="/ki">Erklärung</a>, <a href="/ki/regie.ps1">Skript</a>.</li>
+<li>Jede Szene hat einen eigenen Link, den alle Chefs sehen. Er zeigt nur diese Szene, ohne Chat und Timer, und kann nichts steuern. Man kann ihn jederzeit einzeln erneuern.</li>
 <li>Neue Bars von deiner KI bleiben gesperrt, bis ein Chef sie freigibt. Es sei denn, du erlaubst ihr ausdrücklich, selbst live zu schalten.</li>
 <li>Bars laufen eingesperrt auf einer eigenen Adresse. Aus dem Internet nachladen ist gesperrt, und sie kommen weder an die Regie noch an OBS. Eine mit Absicht böse gebaute Bar könnte aber später etwas anderes zeigen oder abspielen als in der Vorschau, und ganz dicht ist so eine Sperre im Browser nie. Gib darum nur frei, was du oder deine KI gebaut habt.</li>
 <li>Der Chat erscheint 3 Sekunden verzögert. Was AutoMod oder Mods bis dahin löschen, ist nie zu sehen. Danach Gelöschtes verschwindet sofort.</li>

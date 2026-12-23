@@ -24,6 +24,7 @@
 <style>
   html, body { margin: 0; height: 100% }
   body.bild { overflow: hidden; background: transparent }
+  body.kamera { background: radial-gradient(38% 60% at 14% 0, #6b3f1c99, #0000), radial-gradient(34% 55% at 88% 100%, #57301699, #0000), linear-gradient(160deg, #1d130d, #0e0a09 55%, #18100c) }
   iframe { display: block; width: 100vw; height: 100vh; border: 0; background: transparent }
   body.ein { background: #101116; color: #e8e8ee; font: 16px/1.5 "Segoe UI", system-ui, sans-serif }
   .warnung { background: #4a1420; outline: 3px solid #ff5a74 }
@@ -44,8 +45,9 @@
 'use strict';
 const REGIE = 'https://regie.example'; // Trägt der Server beim Herunterladen ein, hier und oben bei frame-src. Sonst ändert er nichts
 const MERKZETTEL = 'toffels_regie'; // Name des Eintrags, unter dem OBS sich deine Freigabe merkt
-const FASSUNG = 3; // zählt hoch, wenn sich diese Datei ändert. Die Webseite sagt dann Bescheid, dass es eine neue gibt
-const UNSERE = { aufzug: 'Regie Aufzug', bar: 'Regie Bar', hinten: 'Regie Hinten', spiel: 'Regie Gameplay', hoch: 'Regie Hochkant', hochhinten: 'Regie Hochkant Hinten' };
+const FASSUNG = 4; // zählt hoch, wenn sich diese Datei ändert. Die Webseite sagt dann Bescheid, dass es eine neue gibt
+const UNSERE = { aufzug: 'Regie Aufzug', bar: 'Regie Bar', hinten: 'Regie Hinten', spiel: 'Regie Gameplay', hoch: 'Regie Hochkant', hochhinten: 'Regie Hochkant Hinten', kamera: 'Regie Kamera Hintergrund' };
+const KAMERA = 'Regie Kamera'; // eigene Szene für die virtuelle Kamera (Beta). Darin stecken deine Bar-Szene und deine Hochkant-Szene
 
 // ---------- Was in OBS erlaubt ist
 const ERLAUBT = {
@@ -56,13 +58,14 @@ const ERLAUBT = {
     'GetCurrentSceneTransitionCursor', // ob gerade überblendet wird
     'GetCanvasList', // Hochkant (Beta): ob es eine zweite Leinwand für 9:16 gibt
     'GetSceneItemTransform', 'SetSceneItemTransform', // Platz und Größe, setzen nur bei freigegebenen und eigenen Quellen
-    'CreateSceneItem', 'RemoveSceneItem', 'SetSceneItemEnabled', // hinzufügen, wegnehmen, einblenden: nur unsere eigenen Quellen „Regie …“
+    'CreateSceneItem', 'RemoveSceneItem', 'SetSceneItemEnabled', // hinzufügen, wegnehmen, einblenden: nur unsere eigenen Quellen „Regie …“ und was in der Szene „Regie Kamera“ steckt
     'GetPersistentData', // der eigene Merkzettel
     'SetInputSettings', // nur für „Regie …“: das Passwort nach dem ersten Start aus der Adresse nehmen
   ],
   // Nur, wenn du diese Datei selbst im Browser öffnest und auf einen Knopf drückst
   einrichten: [
     'CreateInput', 'RemoveInput', // eigene Quellen „Regie …“ anlegen und wieder entfernen
+    'CreateScene', 'RemoveScene', // nur die eigene Szene „Regie Kamera“
     'SetSceneItemIndex', // Reihenfolge: unsere Quellen, dein Avatar und deine Alerts, damit nichts verdeckt ist
     'SetPersistentData', // Freigabe auf den Merkzettel schreiben
     'GetStreamStatus', 'GetRecordStatus', // nur ja oder nein: Deine KI richtet nichts ein, solange du live bist oder aufnimmst
@@ -72,12 +75,14 @@ const ERLAUBT = {
 const ANZEIGE = /^#(aufzug|bar|hinten|spiel|hoch|hochhinten)=([\w-]{20,60}(?:\.[\w-]{20,60})?)(?:&pw=(.*))?$/.exec(location.hash);
 const DARF = new Set(ANZEIGE ? ERLAUBT.immer : [...ERLAUBT.immer, ...ERLAUBT.einrichten]);
 // Unsere eigenen Quellen, auch wenn jemand sie in OBS kopiert hat („Regie Bar 2“)
-const eigen = (n) => /^Regie (Aufzug|Bar|Hinten|Gameplay|Hochkant|Hochkant Hinten)( \(?\d+\)?)?$/.test(n);
-// Jedes Element, das wir in OBS gefunden haben: 'eigen', 'frei' (von dir freigegeben) oder 'gruppe' (enthält etwas davon). Alles andere ist tabu
+const eigen = (n) => /^Regie (Aufzug|Bar|Hinten|Gameplay|Hochkant|Hochkant Hinten|Kamera Hintergrund)( \(?\d+\)?)?$/.test(n);
+// Jedes Element, das wir in OBS gefunden haben: 'eigen', 'frei' (von dir freigegeben), 'gruppe' (enthält etwas davon) oder 'kamera' (eine Szene, die in „Regie Kamera“ steckt). Alles andere ist tabu
 const BEKANNT = new Map();
 const kenn = (szene, item, lw = '') => szene + '\n' + item + (lw ? '\n' + lw : ''); // lw: Kennung der Hochkant-Leinwand, leer ist die normale
 // Kennungen der freigegebenen Quellen. Nur diese darf der Knopf „Hochkant einbauen“ zusätzlich auf die Hochkant-Leinwand legen
 const FREIE_KENNUNG = new Map();
+// Kennungen der zwei Szenen, die der Knopf „Kamera-Szene bauen“ in „Regie Kamera“ stecken darf
+const KAMERATEILE = new Set();
 
 // ---------- Verbindung zu OBS auf diesem PC (obs-websocket 5)
 class Obs {
@@ -132,9 +137,11 @@ class Obs {
     if (!DARF.has(art)) return Promise.reject(Error('Nicht erlaubt: ' + art));
     const was = BEKANNT.get(kenn(d.sceneName, d.sceneItemId, d.canvasUuid));
     if (/^(CreateInput|RemoveInput|SetInputSettings)$/.test(art) && !eigen(d.inputName)) return Promise.reject(Error('Fremde Quelle'));
-    if (art === 'CreateSceneItem' && !eigen(d.sourceName) && !(!ANZEIGE && d.canvasUuid && !d.sourceName && FREIE_KENNUNG.has(d.sourceUuid))) return Promise.reject(Error('Fremde Quelle'));
-    if (/^(RemoveSceneItem|SetSceneItemEnabled)$/.test(art) && was !== 'eigen') return Promise.reject(Error('Fremde Quelle'));
-    if (art === 'SetSceneItemTransform' && was !== 'eigen' && was !== 'frei') return Promise.reject(Error('Fremde Quelle'));
+    if (/^(CreateScene|RemoveScene)$/.test(art) && (d.sceneName !== KAMERA || d.canvasUuid)) return Promise.reject(Error('Fremde Szene'));
+    const teil = !ANZEIGE && d.sceneName === KAMERA && !d.canvasUuid && !d.sourceName && KAMERATEILE.has(d.sourceUuid);
+    if (art === 'CreateSceneItem' && !eigen(d.sourceName) && !teil && !(!ANZEIGE && d.canvasUuid && !d.sourceName && FREIE_KENNUNG.has(d.sourceUuid))) return Promise.reject(Error('Fremde Quelle'));
+    if (/^(RemoveSceneItem|SetSceneItemEnabled)$/.test(art) && was !== 'eigen' && was !== 'kamera') return Promise.reject(Error('Fremde Quelle'));
+    if (art === 'SetSceneItemTransform' && was !== 'eigen' && was !== 'frei' && was !== 'kamera') return Promise.reject(Error('Fremde Quelle'));
     if (art === 'SetSceneItemIndex' && !was) return Promise.reject(Error('Fremde Quelle'));
     if (/^(GetPersistentData|SetPersistentData)$/.test(art) && d.slotName !== MERKZETTEL) return Promise.reject(Error('Fremder Eintrag'));
     if (!this.da) return Promise.reject(Error('OBS nicht verbunden'));
@@ -243,7 +250,8 @@ async function inhalt(szene, lw) {
     const art = (n) => (eigen(n) ? 'eigen' : K && freie().some(([, name]) => name === n) ? 'frei' : '');
     const merk = (wo, item, a) => (a ? BEKANNT.set(kenn(wo, item, lw), a) : BEKANNT.delete(kenn(wo, item, lw)));
     if (!lw && i.sourceUuid && art(i.sourceName) === 'frei') FREIE_KENNUNG.set(i.sourceUuid, i.sourceName);
-    merk(szene, i.sceneItemId, art(i.sourceName));
+    const steckt = !lw && szene === KAMERA && i.sourceType === 'OBS_SOURCE_TYPE_SCENE' && !i.isGroup;
+    merk(szene, i.sceneItemId, steckt ? 'kamera' : art(i.sourceName));
     l.push({ name: i.sourceName, wo: szene, item: i.sceneItemId, gruppe: 0, istGruppe: i.isGroup, an: i.sceneItemEnabled, t: i.sceneItemTransform, index: i.sceneItemIndex, kennung: i.sourceUuid, sorte: i.inputKind || (i.isGroup ? 'gruppe' : 'szene') });
     if (!i.isGroup || lw) continue;
     const g = gruppenecke(i.sceneItemTransform);
@@ -334,6 +342,37 @@ function hochplatz(b, t, f) {
   return { ...n, positionX: v < 0 ? x + b.b * f : x, scaleX: (v * k * f) / W, scaleY: (k * f) / W, cropLeft: r(v < 0 ? cr : cl), cropRight: r(v < 0 ? cl : cr), cropTop: r(s[1] * W), cropBottom: r(cb) };
 }
 
+// ---------- Virtuelle Kamera (Beta): die eigene Szene „Regie Kamera“ zeigt breit, hochkant oder beides. Plätze auf 1920 x 1080: x, y, Breite, Höhe
+const KAMERAPLATZ = {
+  breit: { breit: [0, 0, 1920, 1080], hoch: [1960, 36, 567, 1008] },
+  hoch: { breit: [-1285, 190, 1245, 700], hoch: [656, 0, 608, 1080] },
+  beides: { breit: [36, 190, 1245, 700], hoch: [1317, 36, 567, 1008] },
+};
+// Welche der beiden Szenen ist welche? Die Hochkant-Szene ist höher als breit
+const kamerateile = (l) => {
+  const s = l.filter((i) => i.wo === KAMERA && BEKANNT.get(kenn(i.wo, i.item)) === 'kamera'), hoch = s.find((i) => i.t.sourceHeight > i.t.sourceWidth), breit = s.find((i) => i.t.sourceWidth > i.t.sourceHeight);
+  return hoch && breit ? { breit, hoch } : null;
+};
+let KNR = 0;
+async function kamerastellen(art, sofort) {
+  if (!Object.hasOwn(KAMERAPLATZ, art)) return;
+  const nr = ++KNR, t = kamerateile(await inhalt(KAMERA)), f = M[0] / 1920, soll = KAMERAPLATZ[art];
+  if (!t || nr !== KNR) return;
+  const wo = (i) => ({ sceneName: KAMERA, sceneItemId: i.item }), an = (w) => art === 'beides' || art === w;
+  const setz = (w, p) => o.frag('SetSceneItemTransform', { ...wo(t[w]), sceneItemTransform: { alignment: 5, rotation: 0, positionX: p[0] * f, positionY: p[1] * f, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: p[2] * f, boundsHeight: p[3] * f, cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 } });
+  const teile = ['breit', 'hoch'], von = Object.fromEntries(teile.map((w) => { const s = t[w].t; return [w, s.boundsType === 'OBS_BOUNDS_SCALE_INNER' ? [s.positionX, s.positionY, s.boundsWidth, s.boundsHeight].map((v) => v / f) : soll[w]]; }));
+  for (const w of teile) if (an(w) && !t[w].an) await o.frag('SetSceneItemEnabled', { ...wo(t[w]), sceneItemEnabled: true });
+  // Kurz hinübergleiten. Was am Ende keiner sieht, wird ausgeblendet und kostet dann nichts
+  for (let t0 = performance.now(), u = sofort ? 1 : 0; ; u = Math.min(1, (performance.now() - t0) / 450)) {
+    const k = u < 0.5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2;
+    await Promise.all(teile.map((w) => setz(w, soll[w].map((z, i) => von[w][i] + (z - von[w][i]) * k))));
+    if (nr !== KNR) return;
+    if (u === 1) break;
+    await warte(14);
+  }
+  for (const w of teile) if (!an(w)) await o.frag('SetSceneItemEnabled', { ...wo(t[w]), sceneItemEnabled: false });
+}
+
 // ======================================================================================
 // TEIL 1: So läuft die Datei in OBS
 // ======================================================================================
@@ -361,6 +400,7 @@ function anzeigen() {
   let lage = { lage: 'weg' }, voll = 0, laeuft = false, bekannt = new Set();
   const melde = () => sag({ regie: 1, lage: { ...lage, datei: FASSUNG } });
   let HQ = [], hochda = false; // Hochkant: {id, name, szene, lw, item, f}
+  let kamerada = false; // gibt es die Szene „Regie Kamera“ mit beiden Teilen?
   let huellen = new Map(); // Szenen, in denen eine Bar- oder Gameplay-Szene als Quelle steckt
   o = new Obs(pw, async (l) => {
     lage = { lage: l };
@@ -392,6 +432,7 @@ function anzeigen() {
         voll = Date.now();
         bekannt = new Set(s.scenes.map((x) => x.sceneName));
         huellen = new Map();
+        kamerada = kamerada && bekannt.has(KAMERA);
       }
       for (const { sceneName: szene } of s.scenes) {
         if (!alles && !szenen.has(szene)) continue;
@@ -401,6 +442,7 @@ function anzeigen() {
         if (!zeichnet) for (const i of abseits) await o.frag('RemoveSceneItem', { sceneName: szene, sceneItemId: i.item }).catch(() => {});
         const da = l.filter((i) => !abseits.includes(i)), ort = da.some((i) => i.name === UNSERE.bar) ? 'bar' : da.some((i) => i.name === UNSERE.spiel) ? 'spiel' : '';
         if (alles) huellen.set(szene, da.map((i) => i.name));
+        if (szene === KAMERA) kamerada = !!kamerateile(l);
         if (!ort) continue;
         arten.set(szene, ort);
         for (const [id, name] of freie()) for (const i of da.filter((i) => i.name === name)) {
@@ -417,7 +459,7 @@ function anzeigen() {
       szenen = arten;
       art = artVon(s.currentProgramSceneName);
       const zahlen = ({ m, r, s }) => ({ m, r, s });
-      lage = { lage: 'da', art, mitspiel: [...arten.values()].includes('spiel'), hoch: hochda, hochda: [...new Set(HQ.map((q) => q.id))], quellen: quellen.slice(0, 60), frei: { avatar: K.avatar && zahlen(K.avatar), spiel: !!K.spiel, alerts: K.alerts.map((a) => ({ id: a.id, titel: a.name, px: px[a.id] || 1920, ...zahlen(a) })) } };
+      lage = { lage: 'da', art, mitspiel: [...arten.values()].includes('spiel'), hoch: hochda, kamera: kamerada, hochda: [...new Set(HQ.map((q) => q.id))], quellen: quellen.slice(0, 60), frei: { avatar: K.avatar && zahlen(K.avatar), spiel: !!K.spiel, alerts: K.alerts.map((a) => ({ id: a.id, titel: a.name, px: px[a.id] || 1920, ...zahlen(a) })) } };
       melde();
     } catch {}
     laeuft = false;
@@ -477,6 +519,7 @@ function anzeigen() {
   let hinzu = [], takt = 0, takte = 0;
   const BITTEN = {
     bereit: () => melde(),
+    kamera: (d) => kamerastellen(String(d.art)),
     programm: async () => (art = artVon((await o.frag('GetCurrentProgramScene')).currentProgramSceneName)),
     gibt: async (d) => {
       if (!freie().some(([id]) => id === d.id)) return false;
@@ -563,6 +606,8 @@ function einrichten() {
   const drei = neu('section', { hidden: true }, neu('h2', { text: '3. Einmal ausmessen' }), neu('p', { class: 'klein', text: 'Damit Avatar und Alerts in jeder Bar gleich gut sitzen. OBS macht dafür kurz Bilder der Quelle. Sie bleiben in diesem Fenster, gemerkt werden nur ein paar Zahlen: wo im Bild etwas zu sehen ist.' }), messen);
   const hszene = neu('select', { id: 'hszene' }), hein = neu('button', { type: 'button', text: 'Hochkant einbauen', onclick: () => tun(hocheinbauen) }), hhin = neu('p', { class: 'klein' }), hteil = neu('div', {}, feld('Deine Hochkant-Szene', hszene), hein);
   const hoch = neu('section', { hidden: true }, neu('h2', { text: 'Hochkant (Beta)' }), neu('p', { class: 'klein', text: 'Für Zuschauer, die Twitch auf dem Handy aufrecht schauen. Freiwillig, dein normales Bild ändert sich dadurch nicht.' }), hhin, hteil);
+  const kein = neu('button', { type: 'button', text: 'Kamera-Szene bauen', onclick: () => tun(kamerabauen) }), khin = neu('p', { class: 'klein' });
+  const kam = neu('section', { hidden: true }, neu('h2', { text: 'Virtuelle Kamera (Beta)' }), neu('p', { class: 'klein', text: 'Legt eine eigene Szene „Regie Kamera“ an. Sie zeigt deine Bar breit, hochkant oder beides nebeneinander, umgeschaltet wird auf der Webseite. Dein Stream ändert sich dadurch nicht.' }), khin, kein);
   const vier = neu('section', { hidden: true }, neu('h2', { text: 'Alles wieder entfernen' }), neu('p', { class: 'klein', text: 'Nimmt alle Quellen „Regie …“ und den Merkzettel aus OBS. Deine eigenen Quellen bleiben, wo sie sind. Danach kannst du diese Datei löschen.' }), neu('button', { type: 'button', class: 'zwei', text: 'Aus OBS entfernen', onclick: () => confirm('Regie wirklich aus OBS entfernen?') && tun(entfernen) }));
   document.body.append(neu('main', {},
     neu('h1', { text: 'Toffels Regie in OBS einrichten' }),
@@ -572,7 +617,7 @@ function einrichten() {
     FLUECHTIG ? null : neu('section', {}, neu('h2', { text: '1. Mit deinem OBS verbinden' }),
       feld('OBS-Passwort (in OBS: Werkzeuge → WebSocket-Servereinstellungen → Server aktivieren → Verbindungsinformationen anzeigen)', pw),
       feld('Dein Regie-Link (auf der Webseite unter „Einrichten“, der Knopf „Link für die Datei kopieren“)', link), los, status),
-    zwei, drei, hoch, vier));
+    zwei, drei, hoch, kam, vier));
   if (FLUECHTIG) return;
   let schluessel = null, S = {};
 
@@ -595,7 +640,7 @@ function einrichten() {
     if (!m) return sag('Der Regie-Link fehlt oder ist unvollständig. Kopier ihn auf der Webseite noch mal.', 'mies');
     schluessel = null;
     if (o) o.aus();
-    zwei.hidden = drei.hidden = hoch.hidden = vier.hidden = true;
+    zwei.hidden = drei.hidden = hoch.hidden = kam.hidden = vier.hidden = true;
     if (!pw.value.trim()) return sag('Das OBS-Passwort fehlt.', 'mies');
     sag('Prüfe deinen Regie-Link …');
     const gilt = await linkGilt(m[1] + '.' + m[2]);
@@ -606,7 +651,7 @@ function einrichten() {
     o = new Obs(pw.value.trim(), (l) => {
       if (l === 'da') tun(async () => { await laden(); sag('Verbunden mit deinem OBS.', 'gut'); });
       else {
-        zwei.hidden = drei.hidden = hoch.hidden = vier.hidden = true;
+        zwei.hidden = drei.hidden = hoch.hidden = kam.hidden = vier.hidden = true;
         sag({
           passwort: 'Das OBS-Passwort stimmt nicht. Kopier es in OBS noch mal über „Verbindungsinformationen anzeigen“.',
           ohne: 'Dein OBS hat kein WebSocket-Passwort. Schalte es in OBS unter Werkzeuge → WebSocket-Servereinstellungen ein („Authentifizierung aktivieren“), sonst kann jedes Programm auf deinem PC dein OBS steuern.',
@@ -625,12 +670,14 @@ function einrichten() {
     for (const { sceneName } of (await o.frag('GetSceneList')).scenes.reverse()) S[sceneName] = await inhalt(sceneName);
     const mit = (n) => Object.keys(S).find((s) => S[s].some((i) => i.name === n)) || '';
     await hochlesen();
-    auswahl(bar, Object.keys(S), mit(UNSERE.bar));
-    auswahl(spiel, Object.keys(S), mit(UNSERE.spiel));
+    const deine = Object.keys(S).filter((s) => s !== KAMERA);
+    auswahl(bar, deine, mit(UNSERE.bar));
+    auswahl(spiel, deine, mit(UNSERE.spiel));
     quellen();
     zwei.hidden = vier.hidden = false;
     zeigMessen();
     hochzeigen();
+    kamerazeigen();
   }
   // Hochkant geht erst, wenn die normale Bar eingebaut ist: Von dort kommen die freigegebenen Quellen
   let HS = [];
@@ -701,6 +748,41 @@ function einrichten() {
     await laden();
     sag('Hochkant ist eingebaut. In ein paar Sekunden stellt die Regie Avatar und Spielbild an ihren Platz.', 'gut');
   }
+  const kameraquellen = () => [Object.keys(S).find((s) => s !== KAMERA && S[s].some((i) => i.name === UNSERE.bar)), HS.find((h) => h.l.some((i) => i.name === UNSERE.hoch))];
+  function kamerazeigen() {
+    const [b, h] = kameraquellen(), da = !!(S[KAMERA] && kamerateile(S[KAMERA]));
+    kein.hidden = !b || !h;
+    kein.textContent = da ? 'Kamera-Szene neu bauen' : 'Kamera-Szene bauen';
+    khin.textContent = !b || !h ? 'Dafür müssen oben die normale Bar und Hochkant eingebaut sein.' : (da ? 'Ist gebaut. ' : '') + 'Danach einmal in OBS: Zahnrad neben „Virtuelle Kamera starten“, Ausgabetyp „Szene“, dann „Regie Kamera“ wählen.';
+    kam.hidden = false;
+  }
+  async function kamerabauen() {
+    const [b, h] = kameraquellen();
+    if (!b || !h) throw 'Bau zuerst die normale Bar und Hochkant ein.';
+    sag('Baue die Kamera-Szene …');
+    const alle = (await o.frag('GetSceneList')).scenes, teile = [alle.find((s) => s.sceneName === b).sceneUuid, (await o.frag('GetSceneList', { canvasUuid: h.lw })).scenes.find((s) => s.sceneName === h.szene).sceneUuid];
+    if (!teile.every(Boolean)) throw 'Dafür brauchst du OBS ab Version 32.';
+    KAMERATEILE.clear();
+    for (const t of teile) KAMERATEILE.add(t);
+    if (!alle.some((s) => s.sceneName === KAMERA)) await o.frag('CreateScene', { sceneName: KAMERA });
+    // Nur unsere Teile erneuern. Was du selbst dazugelegt hast, bleibt
+    const nochmal = () => inhalt(KAMERA);
+    for (const i of await nochmal()) if (BEKANNT.get(kenn(KAMERA, i.item)) === 'kamera') await o.frag('RemoveSceneItem', { sceneName: KAMERA, sceneItemId: i.item });
+    const einst = { url: location.href.split('#')[0] + '#kamera', width: M[0], height: M[1], shutdown: false, restart_when_active: false, webpage_control_level: 0 };
+    if ((await nochmal()).some((i) => i.name === UNSERE.kamera)) await o.frag('SetInputSettings', { inputName: UNSERE.kamera, inputSettings: einst, overlay: true });
+    else await o.frag('CreateInput', { sceneName: KAMERA, inputName: UNSERE.kamera, inputKind: 'browser_source', inputSettings: einst, sceneItemEnabled: true });
+    for (const t of teile) await o.frag('CreateSceneItem', { sceneName: KAMERA, sourceUuid: t, sceneItemEnabled: true });
+    let platz = 0;
+    for (const w of [(i) => i.name === UNSERE.kamera, (i) => i.kennung === teile[0], (i) => i.kennung === teile[1]]) {
+      const i = (await nochmal()).find(w);
+      if (!i) throw 'OBS hat nicht alles übernommen. Drück noch mal auf den Knopf.';
+      await o.frag('SetSceneItemIndex', { sceneName: KAMERA, sceneItemId: i.item, sceneItemIndex: platz++ });
+    }
+    if (!kamerateile(await nochmal())) throw 'OBS hat nicht alles übernommen. Drück noch mal auf den Knopf.';
+    await kamerastellen('beides', true);
+    await laden();
+    sag('Die Szene „Regie Kamera“ ist fertig. Wähl sie jetzt in OBS bei der virtuellen Kamera aus.', 'gut');
+  }
   function quellen() {
     const l = [...new Set([...(S[bar.value] || []), ...(S[spiel.value] || [])].filter((i) => !i.istGruppe).map((i) => i.name))].filter((n) => !eigen(n) && !S[n]);
     // Alerts dürfen auch nur in der Hochkant-Szene liegen
@@ -763,6 +845,7 @@ function einrichten() {
     let weg = 0;
     const soll = { [UNSERE.bar]: [bar.value], [UNSERE.hinten]: [bar.value], [UNSERE.spiel]: nurSpiel, [UNSERE.aufzug]: beide };
     for (const szene of Object.keys(S)) {
+      if (szene === KAMERA) continue;
       const schon = new Set();
       for (const i of await inhalt(szene)) {
         if (!eigen(i.name)) continue;
@@ -823,6 +906,7 @@ function einrichten() {
   }
   async function entfernen() {
     sag('Räume auf …');
+    if ((await o.frag('GetSceneList')).scenes.some((s) => s.sceneName === KAMERA)) await o.frag('RemoveScene', { sceneName: KAMERA }).catch(() => {});
     const kopien = new Set(Object.values(UNSERE));
     for (const { sceneName } of (await o.frag('GetSceneList')).scenes)
       for (const i of await inhalt(sceneName)) if (eigen(i.name)) {
@@ -837,7 +921,7 @@ function einrichten() {
     for (const n of kopien) await o.frag('RemoveInput', { inputName: n }).catch(() => {});
     K = leer();
     await o.frag('SetPersistentData', { ...zettel, slotValue: {} });
-    zwei.hidden = drei.hidden = hoch.hidden = vier.hidden = true;
+    zwei.hidden = drei.hidden = hoch.hidden = kam.hidden = vier.hidden = true;
     sag('Alle Quellen, die mit „Regie“ anfangen, und die Freigabe sind weg. Hast du eine umbenannt, lösch sie in OBS selbst. Dein altes Passwort liegt noch im Speicher von OBS: Mach darum in OBS ein neues WebSocket-Passwort. Danach kannst du diese Datei löschen.', 'gut');
   }
 
@@ -972,6 +1056,7 @@ function einrichten() {
       await (a ? messAlert(a) : messAvatar());
       return {};
     },
+    kamera: async () => (await kamerabauen(), {}),
     entfernen: async () => (await entfernen(), {}),
   };
   window.regieKI = async (tat, d) => {
@@ -994,7 +1079,8 @@ function einrichten() {
     }
   };
 }
-ANZEIGE ? anzeigen() : einrichten();
+if (location.hash === '#kamera') document.body.className = 'bild kamera'; // nur ein ruhiger Hintergrund, ohne Verbindung zu irgendwas
+else ANZEIGE ? anzeigen() : einrichten();
 </script>
 </body>
 </html>

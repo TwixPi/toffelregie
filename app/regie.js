@@ -51,6 +51,12 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     // Hochkant (Beta): Plätze je Ansicht und welche Ansicht eine Bar zeigt
     hochplatz: {},
     hochwahl: {},
+    // Jede Szene hat einen eigenen Link, der nur sie zeigt. Er wird aus „linksalz“ gerechnet, neue Szenen haben ihren also sofort. linknr zählt hoch, wenn jemand einen neuen macht
+    linksalz: zufall(24),
+    linknr: {},
+    // Virtuelle Kamera (Beta): was die Szene „Regie Kamera“ in OBS zeigt
+    kamera: 'beides',
+    kamerada: false,
     // Was Toffel in seiner Datei freigegeben hat. Namen seiner OBS-Quellen stehen hier nicht, nur die Titel der Alerts
     frei: { avatar: null, spiel: false, alerts: [] },
     avatarbezug: null,
@@ -287,8 +293,21 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     return l;
   }
 
+  // ---------- Links für einzelne Szenen: immer genau diese Szene, egal was gerade läuft. „hoch-…“ ist eine Hochkant-Ansicht
+  // Ein solcher Link kann nichts anderes: kein Chat, kein Timer, keine Plätze, nichts steuern
+  const einzelIds = () => [...alleBars(), ...Object.keys(HOCH).map((k) => 'hoch-' + k)];
+  const einzelSchluessel = (id) =>
+    c.createHmac('sha256', Z.linksalz).update(`${id}:${Object.hasOwn(Z.linknr, id) ? Z.linknr[id] : 0}`).digest('base64url').slice(0, 32);
+  function einzel(id) {
+    if (!einzelIds().includes(id)) return null;
+    if (id.startsWith('hoch-')) return { id, datei: 'hoch', key: id.slice(5), inhalt: HOCH[id.slice(5)].inhalt };
+    if (gesperrt(id)) return null; // von der KI und noch nicht freigegeben: bleibt leer
+    const { datei, inhalt, ordner, url, bildschirm, fenster, umriss, davor } = barvoll(id);
+    return { id, datei, inhalt, ordner, url, bildschirm, fenster, umriss, davor, seit: eigen(id)?.zeit };
+  }
+
   // ---------- Meldungen aus OBS (nur von der Datei auf Toffels PC)
-  const B = { da: false, zeit: 0, art: '', quellen: [], lage: '', datei: 0, hoch: false, hochda: [], nurbar: false };
+  const B = { da: false, zeit: 0, art: '', quellen: [], lage: '', datei: 0, hoch: false, hochda: [], nurbar: false, kamera: false };
   // Liefert, ob sich etwas geändert hat
   function gemeldet(d) {
     if (!d || typeof d !== 'object') return false;
@@ -302,6 +321,8 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     B.lage = ['da', 'weg', 'passwort', 'ohne', 'leinwand'].includes(d.lage) ? d.lage : 'weg';
     B.da = B.lage === 'da';
     B.hoch = B.da && d.hoch === true;
+    B.kamera = B.da && d.kamera === true;
+    if (B.kamera) Z.kamerada = true;
     B.nurbar = B.da && d.mitspiel === false;
     B.hochda = Array.isArray(d.hochda) ? d.hochda.slice(0, 20).map(String) : [];
     if (d.frei && typeof d.frei === 'object') freigabe(d.frei);
@@ -500,6 +521,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     szenen.weg(Z.kulissen[id].ordner);
     delete Z.kulissen[id];
     delete Z.boxen[id];
+    delete Z.linknr[id];
     Z.archiv = Z.archiv.filter((x) => x !== id);
     if (Z.kulisse === id) stelleBar(aktive()[0]);
   }
@@ -816,6 +838,25 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
         return `Hochkant-Ansicht: ${barvoll(id).name}, ${h.name}`;
       },
     },
+    kamera: {
+      chef: true,
+      f(d) {
+        const n = { breit: 'nur breit', hoch: 'nur hochkant', beides: 'breit und hochkant' };
+        soll(typeof d.art === 'string' && Object.hasOwn(n, d.art));
+        Z.kamera = d.art;
+        return 'Virtuelle Kamera: ' + n[d.art];
+      },
+    },
+    // Neuer Link für eine Szene: der alte zeigt sofort nichts mehr
+    szenenlink: {
+      chef: true,
+      f(d) {
+        soll(einzelIds().includes(d.id));
+        Z.linknr[d.id] = (Object.hasOwn(Z.linknr, d.id) ? Z.linknr[d.id] : 0) + 1;
+        const h = d.id.startsWith('hoch-') && HOCH[d.id.slice(5)];
+        return 'Neuer Link für die Szene: ' + (h ? h.name + ' (hochkant)' : barvoll(d.id).name);
+      },
+    },
     archiv: {
       chef: true,
       f(d) {
@@ -888,6 +929,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
       masse: MASSE,
       aussehen: Z.aussehen,
       timer: Z.timer,
+      kamera: Z.kamera,
       // Plätze für Toffels Quellen gehen nur an die Datei auf seinem PC
       ...(steuert ? { umbau: stellplan(Z.kulisse), hochplan: hochplan() } : {}),
     };
@@ -903,7 +945,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
       archiv: Z.archiv.includes(id),
       gesperrt: gesperrt(id),
     })),
-    bruecke: { da: B.da, lage: B.lage, art: B.art, hoch: B.hoch, alteDatei: B.datei > 0 && B.datei < DATEIFASSUNG },
+    bruecke: { da: B.da, lage: B.lage, art: B.art, hoch: B.hoch, kamera: B.kamera || Z.kamerada, alteDatei: B.datei > 0 && B.datei < DATEIFASSUNG },
     ...(chef
       ? {
           frei: {
@@ -943,7 +985,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
   // prettier-ignore
   return {
     nachholen, timerAb, Z, B, TUN, FEST, SCHIRM, ki, szenen, HOCH, DATEIFASSUNG, notiere, merke, schreibe, gemeldet, obsWeg, weiter, stelleBar, aktive, alleBars, barvoll, kulisse,
-    vorgabe, tafel, zone, barNeu, barTausch, eigen, einblendung, dashboard,
+    einzel, einzelIds, einzelSchluessel, vorgabe, tafel, zone, barNeu, barTausch, eigen, einblendung, dashboard,
   };
 };
 Object.assign(module.exports, { zufall, hash, gleich, text, zahl });

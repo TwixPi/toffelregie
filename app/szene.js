@@ -1,7 +1,8 @@
 // Einblendungen für OBS. Bekommt alles vom Server; in der Dashboard-Vorschau vom umgebenden Fenster.
-const A = document.body.dataset.ansicht, // bar, spiel, hinten, aufzug, hoch oder hochhinten
+const A = document.body.dataset.ansicht, // bar, spiel, hinten, aufzug, hoch, hochhinten oder (Link für eine einzelne Szene) einzel, hocheinzel
   VOR = !!document.body.dataset.vorschau,
   BAR = A === 'bar',
+  EINZEL = A.endsWith('einzel'),
   B = document.getElementById('b');
 const el = (t, c, p, x) => {
     const e = document.createElement(t);
@@ -135,7 +136,7 @@ function ebene(k, hinten, eltern) {
     f.setAttribute('sandbox', 'allow-scripts');
     f.style.width = '1080px';
     f.style.height = '1920px';
-    f.src = `/kulisse/hoch/${k.key}-${A === 'hoch' ? 'vorne' : 'hinten'}.html?v=${k.inhalt}`;
+    f.src = `/kulisse/hoch/${k.key}-${hinten || A === 'hochhinten' ? 'hinten' : 'vorne'}.html?v=${k.inhalt}`;
   } else if (k.datei) {
     const gr = !VOR && innerWidth > 1921,
       w = gr ? 2560 : 1920;
@@ -225,12 +226,14 @@ function auf(n, alt) {
 // Was sich an der Bar ändert, tauscht erst der Aufzug (fahrt.js). Alles andere gilt sofort
 function stand(s) {
   versatz = s.jetzt - Date.now();
+  if (EINZEL) return einzelStand(s);
   if (VOR) return anwenden(s);
   if (!fassung && gemischt(s.fassung)) return;
   if (fassung && s.fassung !== fassung) return neueFassung(s);
   fassung = s.fassung;
   merkeStand(s);
   if (A === 'aufzug' && window.brueckeHoch) window.brueckeHoch(s);
+  if (A === 'aufzug' && window.brueckeKamera) window.brueckeKamera(s.kamera);
   if (A === 'spiel') return anwenden(s);
   if (HOCHK) {
     if (!Z || zeichen(s.hochbar) === kzeichen) {
@@ -255,6 +258,33 @@ function stand(s) {
   }
   meisterStand(s);
 }
+// ---------- Link für eine einzelne Szene: zeigt immer nur sie, ohne Chat, Timer und Aufzug
+let neuLaden = false;
+function einzelStand(s) {
+  if (!fassung && gemischt(s.fassung)) return;
+  if (fassung && s.fassung !== fassung) neuLaden = true; // neuer Code: erst neu laden, wenn man es nicht sieht
+  else fassung = s.fassung;
+  merkeStand(s);
+  anwenden(s);
+}
+if (EINZEL) addEventListener('obsSourceActiveChanged', () => neuLaden && !aktiv && location.reload());
+function einzelBild(k) {
+  const z = k ? zeichen(k) + (k.inhalt || '') : '';
+  if (z === kzeichen) return (kn || []).forEach(([n, hinten]) => schneide(n, k, hinten));
+  kzeichen = z;
+  const alt = [...kasten.children];
+  if (!k) {
+    kn = null;
+    return auf(null, alt);
+  }
+  const n = el('div', 'stueck ebene', kasten),
+    e = document.body.dataset.ebene,
+    l = [true, false].filter((hinten) => e === 'beide' || hinten === (e === 'hinten')).map((hinten) => [...ebene(k, hinten, n), hinten]);
+  n.style.opacity = 0;
+  kn = l.map(([x, , hinten]) => [x, hinten]);
+  Promise.all(l.map(([, f]) => new Promise((r) => (f.onload = r)))).then(() => auf(n, alt));
+  setTimeout(() => auf(n, alt), 6000);
+}
 // Neue Fassung: Ist die Quelle gerade nicht zu sehen, sofort neu laden. Sonst fährt der Aufzug davor
 function neueFassung(s) {
   if (!aktiv || A === 'spiel' || HOCHK || (!s.aufzug && !BAR)) return location.reload();
@@ -266,7 +296,7 @@ function neueFassung(s) {
   else setTimeout(() => location.reload(), 15000);
 }
 // Letzten Stand aufheben: Ist unser Server beim Start von OBS nicht da, kommt die Bar trotzdem
-const MERK = 'stand-' + A;
+const MERK = 'stand-' + (EINZEL ? location.pathname : A);
 function merkeStand(s) {
   try {
     localStorage.setItem(MERK, JSON.stringify(s));
@@ -282,6 +312,7 @@ if (!VOR)
   }, 3500);
 function anwenden(s) {
   Z = s;
+  if (EINZEL) return einzelBild(s.szene);
   if (HOCHK) return bar(s.hochbar);
   if (A !== 'spiel') bar(s.kulisse);
   if (HINTEN || A === 'aufzug') return;
@@ -295,7 +326,7 @@ function anwenden(s) {
   uhr();
 }
 function uhr() {
-  if (!Z) return;
+  if (!Z || EINZEL) return;
   const t = Z.timer,
     r = t.laeuft ? Math.max(0, t.ende - Date.now() - versatz) : t.rest,
     s = Math.ceil(r / 1000),
@@ -351,7 +382,12 @@ if (VOR) {
       };
     try {
       wache();
-      const r = await regieHole('strom?art=' + A, { signal: ab.signal, cache: 'no-store' });
+      const r = await regieHole('strom?art=' + (EINZEL ? 'einzel&szene=' + document.body.dataset.szene : A), { signal: ab.signal, cache: 'no-store' });
+      // Szene gelöscht oder Link erneuert: nichts mehr zeigen, auch nicht nach einem Neustart
+      if (EINZEL && r.status === 401) {
+        localStorage.removeItem(MERK);
+        anwenden({ szene: null });
+      }
       if (!r.ok) throw 0;
       clearTimeout(chatweg);
       chatweg = 0;
@@ -373,7 +409,7 @@ if (VOR) {
     clearTimeout(stopp);
     // Ohne Verbindung erfahren wir nicht, was gelöscht wird. Nach 10 Sekunden darum lieber gar kein Chat im Bild
     chatweg ||= setTimeout(() => T.chat.replaceChildren(), 10000);
-    setTimeout(verbinde, 3000);
+    setTimeout(verbinde, EINZEL && Z && !Z.szene ? 30000 : 3000);
   };
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', verbinde);
   else verbinde();

@@ -199,6 +199,7 @@ const KIZUGANG = require('./kizugang.js')({
 // ---------- Ströme: Dashboards, Einblendungen in OBS, Stream Decks
 const dash = new Set(), // {a, uid, h}
   obs = new Set(), // {a, art, steuert}
+  einzeln = new Set(), // Links für einzelne Szenen: {a, id, k, zuletzt}
   decks = new Map(); // Antwort -> Prüfsumme des Schlüssels
 // Auf eine Leitung, die gerade zugeht, nichts mehr schreiben: Das wäre ein Fehler, der den ganzen Server beendet
 const roh = (a, t) => a.writableEnded || a.destroyed || a.write(t);
@@ -237,6 +238,13 @@ function fuer(p) {
     da: [...dash].some((d) => d.uid === id),
   }));
   s.decks = Z.decks.map((d) => ({ id: d.hash.slice(0, 12), name: d.name, seit: d.seit, da: [...decks.values()].includes(d.hash) }));
+  // Links für einzelne Szenen dürfen alle Chefs haben: Sie zeigen nur die Szene und können sonst nichts
+  s.szenenlinks = R.alleBars().map((id) => ({
+    id,
+    name: R.barvoll(id).name,
+    link: einzelLink(id),
+    hoch: (s.hoch[id]?.ansichten || []).map((h) => ({ id: 'hoch-' + h.key, name: h.name, link: einzelLink('hoch-' + h.key) })),
+  }));
   // Die OBS-Links sieht nur Toffel selbst. Die Schlüssel stehen hinter dem #: Dieser Teil geht nie an einen Server und steht darum in keinem Protokoll
   if (p.id === BESITZER) {
     s.obslinks = Object.fromEntries(['bar', 'spiel', 'hinten'].map((a) => [a, `${BASIS}/o/${a}#${Z.schluessel}`]));
@@ -245,6 +253,19 @@ function fuer(p) {
   }
   return s;
 }
+// Eine einzelne Szene: nur ihr Bild. Geschickt wird nur, wenn sich daran etwas ändert
+function anEinzeln(o) {
+  if (!gleich(o.k, R.einzelSchluessel(o.id)) || !R.einzelIds().includes(o.id)) {
+    einzeln.delete(o);
+    return o.a.end(); // Szene gelöscht oder neuer Link: Die Seite fragt noch mal, bekommt nein und wird leer
+  }
+  const s = { fassung: VER, szene: R.einzel(o.id) },
+    j = JSON.stringify(s);
+  if (j === o.zuletzt) return;
+  o.zuletzt = j;
+  sende(o.a, 'stand', { ...s, jetzt: Date.now() });
+}
+const einzelLink = (id) => `${BASIS}/o/szene/${id}#${R.einzelSchluessel(id)}`;
 function anAlle() {
   merke();
   for (const [a, h] of decks) {
@@ -266,9 +287,10 @@ function anAlle() {
     }
   }
   for (const o of obs) sende(o.a, 'stand', einblendung(o === steuert));
+  for (const o of [...einzeln]) anEinzeln(o);
 }
 const puls = setInterval(() => {
-  for (const a of [...[...dash].map((d) => d.a), ...decks.keys(), ...[...obs].map((o) => o.a)]) roh(a, ': da\n\n');
+  for (const a of [...[...dash].map((d) => d.a), ...decks.keys(), ...[...obs, ...einzeln].map((o) => o.a)]) roh(a, ': da\n\n');
 }, 20000);
 puls.unref();
 // Die Datei meldet sich alle 5 Sekunden. Bleibt das 15 Sekunden aus, hängt die Verbindung: Dann übernimmt die nächste mit demselben Schlüssel
@@ -477,7 +499,7 @@ for (const [ort, l] of [
     if (fs.existsSync(f)) MATERIALTEIL[n] = [fs.readFileSync(f), TYP[path.extname(n)]];
     else if (ERSATZ.bilder[n]) MATERIALTEIL[n] = [ERSATZ.bilder[n], 'image/svg+xml'];
   }
-const CODE = ['dashboard.css', 'szene.css', ...['dashboard', 'kulissen', 'bauen', 'alarm', 'hochkant', 'chatbild', 'szene', 'bruecke', 'tor', 'fahrt', 'pruef'].map((n) => n + '.js')];
+const CODE = ['dashboard.css', 'szene.css', ...['dashboard', 'kulissen', 'bauen', 'alarm', 'hochkant', 'chatbild', 'szene', 'bruecke', 'tor', 'fahrt', 'pruef', 'links'].map((n) => n + '.js')];
 const STATISCH = { ...Object.fromEntries(CODE.map((n) => [n, [fs.readFileSync(path.join(__dirname, n)), TYP[path.extname(n)]]])), ...MATERIALTEIL };
 // Auch neue feste Bars sind eine neue Fassung, sonst lädt OBS sie erst beim nächsten Wechsel
 const VER = hash(Buffer.concat([...Object.values(STATISCH).map(([b]) => b), Buffer.from([...Object.values(R.FEST), ...Object.values(R.HOCH)].map((k) => k.inhalt).join())])).slice(0, 8);
@@ -494,6 +516,9 @@ const RAUS = '<form method="post" action="/raus"><button class="leise">Anderes K
 const szene = (v, vor) =>
   kopf('Einblendung ' + v, 'szene') +
   `<body data-ansicht="${v}"${vor ? ' data-vorschau="1"' : ''}><div id="b"></div>${vor ? js('chatbild', 'szene') : js('chatbild', 'szene', 'bruecke', 'tor', 'fahrt')}</body></html>`;
+// Eine einzelne Szene: beide Ebenen übereinander oder nur eine, damit man etwas dazwischen legen kann
+const einzelseite = (id, ebene) =>
+  kopf('Szene', 'szene') + `<body data-ansicht="${id.startsWith('hoch-') ? 'hocheinzel' : 'einzel'}" data-szene="${id}" data-ebene="${ebene}"><div id="b"></div>${js('chatbild', 'szene')}</body></html>`;
 const OFFEN = require('./offen.js')({ kopf, esc, pfad: __dirname, basis: BASIS, betreiber: BETREIBER, quelle: QUELLE, cloudflare: IPKOPF === 'cf-connecting-ip' });
 
 // Twitch-Anmeldung ohne Zusatzrechte. Der Token dient nur zum Erkennen und wird sofort entwertet
@@ -541,6 +566,20 @@ async function einblendungsweg(q, a, u, such) {
     return html(a, 200, `<!doctype html><meta charset="utf-8"><script src="/a/pruef.js?${VER}"></script>`, { 'Content-Security-Policy': CSP(null) });
   if (q.method === 'GET' && (m = /^\/o\/(bar|spiel|hinten|aufzug|hoch|hochhinten)$/.exec(u)))
     return html(a, 200, szene(m[1]), { 'Content-Security-Policy': CSP(null) });
+  if (q.method === 'GET' && (m = /^\/o\/szene\/([a-z0-9-]{2,40})(?:\/(vorne|hinten))?$/.exec(u)))
+    return html(a, 200, einzelseite(m[1], m[2] || 'beide'), { 'Content-Security-Policy': CSP(null) });
+  if (q.method === 'GET' && u === '/o/strom' && such.get('art') === 'einzel') {
+    const id = String(such.get('szene')),
+      k = schluesselVon(q);
+    if (!R.einzelIds().includes(id) || !gleich(k, R.einzelSchluessel(id))) {
+      const zu = zuviel(fehlversuche.falsch, ipVon(q), 60);
+      return nix(a, zu ? 429 : 401, 'Diesen Link gibt es nicht mehr.');
+    }
+    const o = { a, id, k },
+      viele = [...einzeln].filter((x) => x.id === id);
+    if (viele.length >= 12) viele[0].a.end();
+    return strom(q, a, () => (einzeln.add(o), anEinzeln(o)), () => einzeln.delete(o));
+  }
   const [zeig, steuer] = schluesselVon(q).split('.');
   if (!gleich(zeig, Z.schluessel)) {
     zuviel(fehlversuche.falsch, ipVon(q), 60);
@@ -893,7 +932,7 @@ async function antworte(q, a) {
   return html(
     a,
     200,
-    kopf('Toffels Regie', 'dashboard') + `<body><div id="app"></div>${js('chatbild', 'dashboard', 'kulissen', 'bauen', 'alarm', 'hochkant')}</body></html>`,
+    kopf('Toffels Regie', 'dashboard') + `<body><div id="app"></div>${js('chatbild', 'dashboard', 'kulissen', 'bauen', 'alarm', 'hochkant', 'links')}</body></html>`,
     { 'Content-Security-Policy': CSP("'none'", ' https://player.twitch.tv') },
   );
 }

@@ -18,7 +18,7 @@ T0=dict(positionX=0.,positionY=0.,scaleX=1.,scaleY=1.,rotation=0.,alignment=5,bo
 class Obs:
     """Kleiner Nachbau: Szenen, Gruppen, Quellen, Reihenfolge. Merkt sich jeden Aufruf"""
     def __init__(s,szenen,b=1920,h=1080,groesse=None,auth=True):
-        s.nr=0;s.S={};s.gruppen=set();s.inputs={};s.daten={};s.rufe=[];s.b,s.h=b,h;s.programm=list(szenen)[0];s.auth=auth;s.falsch=False;s.groesse=groesse or {};s.leitungen=[];s.hoch=False;s.live=False
+        s.nr=0;s.S={};s.gruppen=set();s.inputs={};s.daten={};s.rufe=[];s.b,s.h=b,h;s.programm=list(szenen)[0];s.auth=auth;s.falsch=False;s.groesse=groesse or {};s.leitungen=[];s.hoch=False;s.live=False;s.spur=[]
         for n,l in szenen.items():s.S[n]=[];[s.rein(n,x) for x in l]
     def rein(s,szene,x):
         if isinstance(x,tuple):
@@ -26,18 +26,21 @@ class Obs:
         elif x not in s.S:s.inputs.setdefault(x,{})
         s.nr+=1;s.S[szene].append(dict(sceneItemId=s.nr,sourceName=x,sceneItemEnabled=True,t=dict(T0)));return s.nr
     def tr(s,i):
-        w,h=s.groesse.get(i['sourceName'],(1920,1080));t=dict(i['t']);t.update(sourceWidth=float(w),sourceHeight=float(h),width=w*t['scaleX'],height=h*t['scaleY']);return t
+        w,h=(1080,1920) if i['sourceName'][:2]=='H|' else s.groesse.get(i['sourceName'],(1920,1080));t=dict(i['t']);t.update(sourceWidth=float(w),sourceHeight=float(h),width=w*t['scaleX'],height=h*t['scaleY']);return t
     def find(s,szene,name):return next((i for i in s.S[szene] if i['sourceName']==name),None)
     def folge(s,szene):return [i['sourceName'] for i in s.S[szene]]
     def ruf(s,a,d):
         s.rufe.append(a);z=('H|' if d.get('canvasUuid') else '')+(d.get('sceneName') or '');assert d.get('canvasUuid') in(None,'H');I=lambda:next(i for i in s.S[z] if i['sceneItemId']==d['sceneItemId'])
         if a=='GetVideoSettings':return dict(baseWidth=s.b,baseHeight=s.h)
         if a=='GetCanvasList' and s.hoch:return dict(canvases=[dict(canvasName='Main',canvasUuid='M',canvasFlags=dict(MAIN=True),canvasVideoSettings=dict(baseWidth=s.b,baseHeight=s.h)),dict(canvasName='Aitum Vertical',canvasUuid='H',canvasFlags=dict(MAIN=False),canvasVideoSettings=dict(baseWidth=1080,baseHeight=1920))])
-        if a=='GetSceneList' and d.get('canvasUuid'):return dict(currentProgramSceneName=None,scenes=[dict(sceneName=n[2:]) for n in s.S if n[:2]=='H|'])
-        if a=='GetSceneList':return dict(currentProgramSceneName=s.programm,scenes=[dict(sceneName=n) for n in s.S if n not in s.gruppen and n[:2]!='H|'])
+        if a=='GetSceneList' and d.get('canvasUuid'):return dict(currentProgramSceneName=None,scenes=[dict(sceneName=n[2:],sceneUuid='u-'+n) for n in s.S if n[:2]=='H|'])
+        if a=='GetSceneList':return dict(currentProgramSceneName=s.programm,scenes=[dict(sceneName=n,sceneUuid='u-'+n) for n in s.S if n not in s.gruppen and n[:2]!='H|'])
         if a=='GetCurrentProgramScene':return dict(currentProgramSceneName=s.programm)
-        if a in('GetSceneItemList','GetGroupSceneItemList'):return dict(sceneItems=[dict(sceneItemId=i['sceneItemId'],sourceName=i['sourceName'],sourceUuid='u-'+i['sourceName'],sceneItemEnabled=i['sceneItemEnabled'],sceneItemIndex=k,isGroup=i['sourceName'] in s.gruppen,sceneItemTransform=s.tr(i)) for k,i in enumerate(s.S[z])])
+        if a in('GetSceneItemList','GetGroupSceneItemList'):return dict(sceneItems=[dict(sceneItemId=i['sceneItemId'],sourceName=i['sourceName'],sourceUuid='u-'+i['sourceName'],sceneItemEnabled=i['sceneItemEnabled'],sceneItemIndex=k,isGroup=i['sourceName'] in s.gruppen,sourceType='OBS_SOURCE_TYPE_SCENE' if i['sourceName'] in s.S else 'OBS_SOURCE_TYPE_INPUT',sceneItemTransform=s.tr(i)) for k,i in enumerate(s.S[z])])
         if a=='GetSceneItemTransform':return dict(sceneItemTransform=s.tr(I()))
+        if a=='CreateScene':assert z not in s.S;s.S[z]=[];return {}
+        if a=='RemoveScene':del s.S[z];return {}
+        if a=='CreateSceneItem' and d.get('sourceUuid','')[2:] in s.S and z[:2]!='H|':return dict(sceneItemId=s.rein(z,d['sourceUuid'][2:]))
         if a=='SetSceneItemTransform':I()['t'].update({k:v for k,v in d['sceneItemTransform'].items() if k in T0});return {}
         if a=='SetSceneItemEnabled':I()['sceneItemEnabled']=d['sceneItemEnabled'];return {}
         if a=='SetSceneItemIndex':
@@ -149,6 +152,22 @@ def hochkant(c):
     r=g.evaluate("(async()=>{const r=[];for(const [a,d] of [['CreateSceneItem',{canvasUuid:'H',sceneName:'Hoch',sourceUuid:'u-Bild'}],['CreateSceneItem',{canvasUuid:'H',sceneName:'Hoch',sourceUuid:'u-Cam'}],['RemoveSceneItem',{canvasUuid:'H',sceneName:'Hoch',sceneItemId:%d}],['SetSceneItemTransform',{canvasUuid:'H',sceneName:'Hoch',sceneItemId:%d,sceneItemTransform:{}}],['CreateScene',{canvasUuid:'H',sceneName:'x'}],['CallVendorRequest',{}]])r.push(await o.frag(a,d).then(()=>'DURCH',()=>'nein'));return r})()"%(uhr['sceneItemId'],uhr['sceneItemId']));ok('im Betrieb: nichts anlegen, nichts Fremdes anfassen',r==['nein']*6,r);g.close()
     g=seite(c,o);verbinde(g);g.check('input[value="Uhr"]');g.click('button:text-is("Hochkant neu einbauen")');g.wait_for_timeout(150);warte(g,lambda:re.search('ist eingebaut|geklappt',st(g)),12);z_=o.daten['toffels_regie']['alerts'];ok('Alert nur in der Hochkant-Szene: freigeben ohne neuen Bar-Einbau',[x['name'] for x in z_]==['Alert','Uhr'] and 'nur hochkant' in g.inner_text('body') and 'Uhr' not in o.folge('Bar') and o.folge('H|Hoch')[-2:]==['Alert','Uhr'],(z_,o.folge('H|Hoch'),st(g)));g.close()
     g=seite(c,o);verbinde(g);r=g.evaluate("o.frag('CreateSceneItem',{canvasUuid:'H',sceneName:'Hoch',sourceUuid:'u-Bild'}).then(()=>'DURCH',()=>'nein')");ok('beim Einrichten: nur freigegebene Quellen',r=='nein',r);g.click('button:text-is("Aus OBS entfernen")');warte(g,lambda:'sind weg' in st(g));ok('Entfernen nimmt auch Hochkant heraus',not [n for n in o.inputs if n.startswith('Regie')] and o.folge('H|Hoch')==['Game','Cam','Alert','Uhr'],o.folge('H|Hoch'));ok('keine Fehler in der Seite',not g.fehler,g.fehler);g.close()
+def kamera(c):
+    """Eigene Szene für die virtuelle Kamera (Beta): bauen, umschalten, sonst nichts anfassen"""
+    o=welt();o.hoch=True;o.S['H|Hoch']=[];g=seite(c,o);verbinde(g);kn='button:text-matches("^Kamera-Szene (neu )?bauen$")';ok('Kamera erst, wenn breit und hochkant eingebaut sind',g.locator(kn).is_hidden())
+    baue(g);warte(g,lambda:g.locator('#hszene').is_visible());g.click('button:text-is("Hochkant einbauen")');g.wait_for_timeout(150);warte(g,lambda:'Hochkant ist eingebaut' in st(g),12);vorher=copy.deepcopy(o.S)
+    def bau():g.click(kn);g.wait_for_timeout(150);warte(g,lambda:re.search('ist fertig|geklappt',st(g)),12);return st(g)
+    S=['Regie Kamera Hintergrund','Bar','H|Hoch'];m=bau();ok('Kamera-Szene: Hintergrund, breit, hochkant',m.endswith('Kamera aus.') and o.folge('Regie Kamera')==S,(m,o.S.get('Regie Kamera')));u=o.inputs['Regie Kamera Hintergrund'];ok('Hintergrund kennt keinen Schlüssel',u['url'].endswith('#kamera') and u['webpage_control_level']==0,u)
+    o.inputs['Logo']={};o.rein('Regie Kamera','Logo');bau();ok('noch mal bauen: nichts doppelt, eigenes Logo bleibt',sorted(o.folge('Regie Kamera'))==sorted(S+['Logo']) and o.folge('Regie Kamera')[:3]==S,o.folge('Regie Kamera'));ok('deine Szenen bleiben, wie sie waren',{k:v for k,v in o.S.items() if k!='Regie Kamera'}==vorher)
+    baue(g);ok('normal neu einbauen lässt die Kamera-Szene in Ruhe',sorted(o.folge('Regie Kamera'))==sorted(S+['Logo']) and 'Regie Kamera' not in g.locator('#bar').inner_text(),o.folge('Regie Kamera'))
+    r=g.evaluate("(async()=>{const r=[];for(const [a,d] of [['CreateScene',{sceneName:'Neu'}],['RemoveScene',{sceneName:'Bar'}],['CreateSceneItem',{sceneName:'Regie Kamera',sourceUuid:'u-Pause'}],['CreateSceneItem',{sceneName:'Pause',sourceUuid:'u-Bar'}]])r.push(await o.frag(a,d).then(()=>'DURCH',()=>'nein'));return r})()");ok('andere Szenen: weder anlegen noch löschen noch verschachteln',set(r)=={'nein'},r);ok('keine Fehler in der Seite',not g.fehler,g.fehler);g.close()
+    g=seite(c,o,URL+'#kamera');g.wait_for_timeout(300);ok('Hintergrund: redet weder mit OBS noch mit dem Server',len(g.frames)==1 and g.evaluate('o')is None and 'gradient' in g.evaluate('getComputedStyle(document.body).backgroundImage'));g.close()
+    g=seite(c,o,URL+'#aufzug='+'z'*32+'.'+'s'*32);warte(g,lambda:len(g.frames)>1 and g.frames[1].evaluate('(window.P||[]).some(p=>p.lage&&p.lage.kamera)'));ok('meldet, dass es die Kamera-Szene gibt',g.frames[1].evaluate('window.P.filter(p=>p.lage).pop().lage.kamera===true'))
+    rest=lambda:{k:v for k,v in o.S.items() if k!='Regie Kamera'};vorher=copy.deepcopy(rest());logo=copy.deepcopy(o.find('Regie Kamera','Logo'))
+    def um(art,ms=900):g.frames[1].evaluate('d=>B(d)',{'tat':'kamera','art':art});g.wait_for_timeout(ms);b,h=[o.find('Regie Kamera',n) for n in('Bar','H|Hoch')];P=lambda i:tuple(round(i['t'][k]) for k in('positionX','positionY','boundsWidth','boundsHeight'));return b['sceneItemEnabled'],h['sceneItemEnabled'],P(b),P(h)
+    r=um('breit');ok('nur breit: füllt das ganze Bild',r[:3]==(True,False,(0,0,1920,1080)),r);r=um('hoch');ok('nur hochkant: mittig, volle Höhe',r[:2]==(False,True) and r[3]==(656,0,608,1080),r);r=um('beides');ok('beides nebeneinander, ohne Überlappung',r[:2]==(True,True) and r[2][0]+r[2][2]<r[3][0] and r[3][0]+r[3][2]<1920,r)
+    um('hoch',60);um('breit',60);r=um('beides');ok('schnell durchgeschaltet: das Letzte gilt',r[:2]==(True,True) and r[2]==(36,190,1245,700),r);v=copy.deepcopy(o.S);um('constructor',200);um('',200);ok('Unsinn prallt ab, alles andere bleibt stehen',o.S==v and rest()==vorher and o.find('Regie Kamera','Logo')==logo);ok('keine Fehler im Betrieb',not g.fehler,g.fehler);g.close()
+    g=seite(c,o);verbinde(g);g.click('button:text-is("Aus OBS entfernen")');warte(g,lambda:'sind weg' in st(g));ok('Entfernen nimmt die Kamera-Szene mit, deine Szenen bleiben','Regie Kamera' not in o.S and not [n for n in o.inputs if n.startswith('Regie')] and 'Bar' in o.S,list(o.S));g.close()
 def ki(c):
     """So bedient das Skript regie.ps1 die Datei: gleiche Knöpfe, gleiche Schranke, Antwort als JSON"""
     def ruf(o,tat,**d):
@@ -163,7 +182,7 @@ def ki(c):
     r=ruf(o,'entfernen');ok('Entfernen',r['ok'] and not [n for n in o.inputs if n.startswith('Regie')],r)
 with sync_playwright() as p:
     b=p.chromium.launch(channel='msedge',headless=True)
-    for f in [einrichten,gruppen,meldungen,laufen,hochkant,ki] if len(sys.argv)<2 else [globals()[sys.argv[1]]]:
+    for f in [einrichten,gruppen,meldungen,laufen,hochkant,kamera,ki] if len(sys.argv)<2 else [globals()[sys.argv[1]]]:
         c=b.new_context(viewport={'width':900,'height':900});f(c);c.close()
     b.close()
 print(gut,'gut,',bad,'schlecht');sys.exit(bool(bad))

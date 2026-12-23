@@ -39,6 +39,7 @@ if (window.parent !== window && document.body.dataset.ansicht === 'aufzug') {
       da = lage.lage === 'da';
       if (lage.art !== alt && window.szeneJetzt) window.szeneJetzt(lage.art);
       hochStell();
+      kameraStell();
       melde();
     }
   });
@@ -85,6 +86,19 @@ if (window.parent !== window && document.body.dataset.ansicht === 'aufzug') {
       else setTimeout(hochStell, 15100); // meldet sie sich nie wieder, dann eben so
     }
     hochStell();
+  };
+  // Virtuelle Kamera (Beta): In jedem OBS mit der Szene „Regie Kamera“ stellen, nicht nur in dem, das gerade steuert. Nur bei einer Änderung, sonst ließe sich dort nichts von Hand schieben
+  let kamera = '',
+    kameraweg = '';
+  function kameraStell() {
+    if (!da || !lage.kamera) return void (kameraweg = '');
+    if (!kamera || kamera === kameraweg) return;
+    kameraweg = kamera;
+    bitte('kamera', { art: kamera });
+  }
+  window.brueckeKamera = (art) => {
+    kamera = art || '';
+    kameraStell();
   };
   window.hochPlatz = () => {
     wartet = 0;
