@@ -1,0 +1,27 @@
+# Regie und davor Caddy, der sich die Zertifikate für https selbst holt. Hast du schon einen Proxy, lösch den Teil „caddy“
+# und gib bei „regie“ den Anschluss frei: ports: ["127.0.0.1:8080:8080"]
+services:
+  regie:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    mem_limit: 512m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - daten:/srv/daten
+      - ./material:/srv/material:ro
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      ADRESSE: ${ADRESSE}
+      BUEHNE: ${BUEHNE}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+volumes:
+  daten:
+  caddy:

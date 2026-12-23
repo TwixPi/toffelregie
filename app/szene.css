@@ -1,0 +1,234 @@
+@font-face {
+  font-family: Schmal;
+  font-weight: 700;
+  src: url(/a/schmal.woff2);
+}
+@font-face {
+  font-family: Rund;
+  font-weight: 700;
+  src: url(/a/rund.woff2);
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+#b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: 0 0;
+  overflow: hidden;
+  color: #fff;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+.t,
+.stueck {
+  position: absolute;
+  transform-origin: 0 0;
+  left: 0;
+  top: 0;
+}
+.weg {
+  visibility: hidden;
+}
+.eine {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zahl {
+  font-variant-numeric: tabular-nums;
+}
+/* Schrift und Aussehen des Timers */
+.s-klar {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-weight: 700;
+}
+.l-schlicht {
+  text-shadow: 0 0.05em 0.12em rgba(0, 0, 0, 0.75);
+}
+.l-kontur {
+  text-shadow:
+    0 0 0.12em #000,
+    0 0 0.12em #000,
+    0 0.06em 0.3em #000,
+    0 0 0.7em rgba(0, 0, 0, 0.65);
+}
+.f1 {
+  color: var(--f);
+}
+.f2 {
+  color: var(--a);
+}
+.chat {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(transparent, #000 26px);
+  mask-image: linear-gradient(transparent, #000 26px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  font-weight: 600;
+  line-height: 1.34;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 5px rgba(0, 0, 0, 0.8);
+}
+.chat > div {
+  flex: none;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.emo {
+  height: 1.35em;
+  vertical-align: middle;
+  margin: -0.2em 0.06em;
+}
+.abz {
+  height: 1em;
+  vertical-align: -0.13em;
+  margin-right: 0.22em;
+}
+.timer {
+  text-align: center;
+  height: 120px;
+  padding: 8px 14px;
+  line-height: 1.1;
+}
+.timer .titel {
+  font-size: 24px;
+  line-height: 1.25;
+}
+.timer .zahl {
+  font-size: 62px;
+}
+.timer.knapp .zahl {
+  color: #ff7b5c;
+}
+.kulisse {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+  background: transparent;
+  color-scheme: normal;
+}
+.ebene {
+  width: 1920px;
+  height: 1080px;
+}
+.vorhang {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  z-index: 60;
+  will-change: transform;
+}
+.schachtrahmen {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -130px;
+  bottom: -130px;
+  overflow: hidden;
+  background: #15120f;
+}
+.schacht {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 2090px;
+  background: url(/a/schacht.webp) 0 0/1920px 745px;
+  will-change: transform;
+}
+.traeger {
+  position: absolute;
+  left: 0;
+  width: 1920px;
+  height: 58px;
+  background: url(/a/traeger.webp) 0 0/1920px 58px;
+  box-shadow: 0 0 34px 12px rgba(0, 0, 0, 0.75);
+}
+.traeger.oben {
+  top: -150px;
+}
+.traeger.unten {
+  bottom: -150px;
+}
+.korb {
+  position: absolute;
+  left: 606px;
+  top: -130px;
+  width: 707px;
+  height: 1240px;
+  will-change: transform;
+}
+.korbschatten {
+  position: absolute;
+  left: 641px;
+  top: 190px;
+  width: 637px;
+  height: 1040px;
+  box-shadow: 0 0 44px 8px rgba(0, 0, 0, 0.85);
+}
+.korb img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 707px;
+  height: 1240px;
+}
+.korb .tuer {
+  clip-path: path('M0 861H78V830L80 827H621L625 832V861H707V1240H0Z');
+}
+.schild {
+  position: absolute;
+  left: 139px;
+  top: 263px;
+  width: 428px;
+  height: 78px;
+  display: grid;
+  place-items: center;
+  font:
+    700 64px/1 Schmal,
+    sans-serif;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #efe5cf;
+  text-shadow: 0 2px 2px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+.schild span {
+  display: block;
+}
+/* Durch die Luke im Korb darf nur der Avatar zu sehen sein, nicht die neue Bar */
+#b.fahrt > :not(.vorhang) {
+  opacity: 0 !important;
+}
+/* Vorschau im Dashboard: wo der Avatar steht. Ein Bild von ihm gibt es hier nie */
+.avatarfeld {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: #fff;
+  font:
+    700 24px/1.25 Rund,
+    sans-serif;
+  text-shadow: 0 2px 6px #000;
+  background: repeating-linear-gradient(135deg, rgba(255, 141, 107, 0.6) 0 14px, rgba(90, 40, 25, 0.72) 14px 28px);
+}

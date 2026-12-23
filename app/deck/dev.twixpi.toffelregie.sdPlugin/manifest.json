@@ -1,0 +1,168 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "SDKVersion": 2,
+  "UUID": "dev.twixpi.toffelregie",
+  "Name": "Toffels Regie",
+  "Author": "TwixPi",
+  "Version": "1.0.0.0",
+  "Description": "Bars wechseln und den Avatar-Platz merken, direkt vom Stream Deck.",
+  "Category": "Toffels Regie",
+  "CategoryIcon": "imgs/leiste",
+  "Icon": "imgs/plugin",
+  "URL": "https://regie.example",
+  "CodePath": "bin/plugin.js",
+  "PropertyInspectorPath": "pi/hilfe.html",
+  "Nodejs": {
+    "Version": "20"
+  },
+  "Software": {
+    "MinimumVersion": "6.5"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "dev.twixpi.toffelregie.regie",
+      "Name": "Barregie",
+      "Icon": "imgs/regie-liste",
+      "Tooltip": "Öffnet eine eigene Seite mit allen Bars. Neue Bars kommen von selbst dazu.",
+      "States": [
+        {
+          "Image": "imgs/regie",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "UUID": "dev.twixpi.toffelregie.bar",
+      "Name": "Bar (automatisch)",
+      "Icon": "imgs/bar-liste",
+      "Tooltip": "Auf so viele Tasten ziehen, wie du magst. Sie füllen sich von selbst mit allen Bars. Lange drücken: archivieren.",
+      "States": [
+        {
+          "Image": "imgs/bar",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "UUID": "dev.twixpi.toffelregie.wechsler",
+      "Name": "Nächste Bar",
+      "Icon": "imgs/wechsler-liste",
+      "Tooltip": "Ein Druck, und der Aufzug bringt die nächste Bar.",
+      "States": [
+        {
+          "Image": "imgs/wechsler",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "UUID": "dev.twixpi.toffelregie.merken",
+      "Name": "Platz merken",
+      "Icon": "imgs/merken-liste",
+      "Tooltip": "Avatar in OBS hinschieben, drücken. Der Platz gilt dann für diese Bar.",
+      "States": [
+        {
+          "Image": "imgs/merken",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "UUID": "dev.twixpi.toffelregie.archiv",
+      "Name": "Archiv",
+      "Icon": "imgs/archiv-liste",
+      "Tooltip": "Öffnet die Webseite. Dort holst du weggeräumte Bars zurück.",
+      "States": [
+        {
+          "Image": "imgs/archiv",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "UUID": "dev.twixpi.toffelregie.zurueck",
+      "Name": "Zurück",
+      "Icon": "imgs/zurueck-liste",
+      "Tooltip": "Zurück zur vorigen Seite",
+      "States": [
+        {
+          "Image": "imgs/zurueck",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "VisibleInActionsList": false
+    }
+  ],
+  "Profiles": [
+    {
+      "Name": "profile/Barregie Stream Deck",
+      "DeviceType": 0,
+      "Readonly": true,
+      "DontAutoSwitchWhenInstalled": true
+    },
+    {
+      "Name": "profile/Barregie Mini",
+      "DeviceType": 1,
+      "Readonly": true,
+      "DontAutoSwitchWhenInstalled": true
+    },
+    {
+      "Name": "profile/Barregie XL",
+      "DeviceType": 2,
+      "Readonly": true,
+      "DontAutoSwitchWhenInstalled": true
+    },
+    {
+      "Name": "profile/Barregie Mobile",
+      "DeviceType": 3,
+      "Readonly": true,
+      "DontAutoSwitchWhenInstalled": true
+    },
+    {
+      "Name": "profile/Barregie Plus",
+      "DeviceType": 7,
+      "Readonly": true,
+      "DontAutoSwitchWhenInstalled": true
+    },
+    {
+      "Name": "profile/Barregie Neo",
+      "DeviceType": 9,
+      "Readonly": true,
+      "DontAutoSwitchWhenInstalled": true
+    },
+    {
+      "Name": "profile/Barregie Plus XL",
+      "DeviceType": 13,
+      "Readonly": true,
+      "DontAutoSwitchWhenInstalled": true
+    }
+  ]
+}
