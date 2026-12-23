@@ -299,6 +299,13 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     return l;
   }
 
+  // Derselbe Korb wie in der breiten Ansicht, 1,3-fach und in der Mitte des Handybilds (Maße wie .hochschacht in szene.css)
+  const hochkorb = () => {
+    const k = korb(),
+      h = hochbar();
+    return k && h ? { id: 'avatar', x: rund((k.x - 959.5) * 1.3 + 540), y: rund((k.y - 490) * 1.3 + 960), b: rund(k.b * 1.3), ...bezug(h.bar) } : null;
+  };
+
   // ---------- Meldungen aus OBS (nur von der Datei auf Toffels PC)
   const B = { da: false, zeit: 0, art: '', quellen: [], lage: '', datei: 0, hoch: false, hochda: [] };
   // Liefert, ob sich etwas geändert hat
@@ -899,7 +906,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
       aussehen: Z.aussehen,
       timer: Z.timer,
       // Plätze für Toffels Quellen gehen nur an die Datei auf seinem PC
-      ...(steuert ? { korb: korb(), umbau: stellplan(Z.kulisse), hochplan: hochplan() } : {}),
+      ...(steuert ? { korb: korb(), umbau: stellplan(Z.kulisse), hochplan: hochplan(), hochkorb: hochkorb() } : {}),
     };
   };
   // Zusätzlich fürs Dashboard: erst alles, was Helfer sehen dürfen, dann das für Chefs

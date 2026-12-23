@@ -10,8 +10,11 @@ const PLAN = { rein: 500, raus: 380, mit: 640 },
     return `M${a + x} ${b + y}H${c + x}L${d + x} ${e + y}V${f + y}H${g + x}V${h + y}Z`;
   },
   AUFZUG = A === 'aufzug',
-  funk = !VOR && !HOCHK && window.BroadcastChannel ? new BroadcastChannel('fahrt') : null;
-if ((AUFZUG || BAR) && !VOR) {
+  HUNTEN = A === 'hochhinten',
+  // Hochkant ist der Aufzug größer und nach oben und unten länger. um: Überstand des Schachts, weg: wie weit der Vorhang fahren muss
+  MASS = HOCHK ? { um: 300, weg: [1800, 1800] } : { um: 130, weg: [1300, 1340] },
+  funk = !VOR && window.BroadcastChannel ? new BroadcastChannel('fahrt') : null;
+if ((AUFZUG || BAR || HOCHK) && !VOR) {
   document.fonts.load('700 60px Schmal').catch(() => {});
   vorhang.bilder = ['schacht', 'traeger', 'foerderkorb'].map((n) => {
     const b = new Image();
@@ -37,7 +40,8 @@ function bild(n, eltern) {
   return e;
 }
 function vorhang(name) {
-  const v = el('div', 'vorhang'),
+  const halter = HOCHK ? el('div', 'hochschacht') : null,
+    v = el('div', 'vorhang', halter),
     f = el('div', 'schachtrahmen', v),
     wand = el('div', 'schacht', f),
     schatten = el('div', 'korbschatten', f),
@@ -78,17 +82,17 @@ function vorhang(name) {
     ],
     { duration: 290, iterations: Infinity },
   );
-  v.style.transform = 'translateY(-1300px)';
+  v.style.transform = `translateY(${-MASS.weg[0]}px)`;
   return {
     v,
     name: nenn,
-    weg: () => v.remove(),
+    weg: () => (halter || v).remove(),
     luke: (an) => {
-      f.style.clipPath = an ? `path(evenodd,"M0 0H1920V1340H0Z${grob(0, 0)}")` : '';
+      f.style.clipPath = an ? `path(evenodd,"M0 0H1920V${1080 + 2 * MASS.um}H0Z${grob(0, MASS.um - 130)}")` : '';
       hinten.style.clipPath = an ? `path(evenodd,"M0 0H707V1240H0Z${LUKE}")` : '';
     },
-    zu: () => fahr(-1300, 0, PLAN.rein, 'cubic-bezier(.25,.1,.3,1)'),
-    auf: () => fahr(0, 1340, PLAN.raus, 'cubic-bezier(.45,0,.8,.75)'),
+    zu: () => fahr(-MASS.weg[0], 0, PLAN.rein, 'cubic-bezier(.25,.1,.3,1)'),
+    auf: () => fahr(0, MASS.weg[1], PLAN.raus, 'cubic-bezier(.45,0,.8,.75)'),
   };
 }
 
@@ -97,8 +101,10 @@ let bereit = null,
   gehoert = 0,
   innen = null,
   wache = 0;
+// Welche Bar diese Quelle zeigt
+const meine = (s) => (HOCHK ? s.hochbar : s.kulisse);
 function vorbereiten(s) {
-  const k = s.kulisse,
+  const k = meine(s),
     z = zeichen(k);
   if (bereit && bereit.z === z) {
     bereit.s = s;
@@ -202,7 +208,7 @@ if (funk)
     if (d.nr) funk.postMessage({ re: d.nr, von: A, ok });
   };
 // Das Korbinnere steht in „hinten“ von Anfang an unsichtbar bereit
-if (HINTEN && !VOR) {
+if ((HINTEN || HUNTEN) && !VOR) {
   innen = vorhang('');
   innen.v.style.transform = 'none';
   innen.v.style.opacity = 0;
@@ -461,3 +467,103 @@ async function neuLaden() {
   await warte(900);
   selbstneu = true;
 }
+
+// ---------- Aufzug hochkant (Beta). Hier führt die Quelle „hoch“ selbst: Sie liegt über Avatar und Spielbild. Dahinter hilft „hochhinten“, und die Quelle „aufzug“ stellt auf Zuruf die Plätze in OBS.
+// Welche Plätze das sind, erfährt „hoch“ nie: Es ruft nur „in den Korb“ und „an den Platz“
+let hsteht = null,
+  hziel = null,
+  hfaehrt = false;
+function hochStand(s) {
+  const z = zeichen(s.hochbar);
+  if (hsteht === null) return void (hsteht = z);
+  if (z === (hziel ? zeichen(hziel.hochbar) : hsteht)) return;
+  hziel = s;
+  if (!hfaehrt) hochFahrt();
+}
+async function hochFahrt() {
+  hfaehrt = true;
+  const puls = setInterval(() => ruf('hochhinten', 'lebt'), 500),
+    beide = (was, d, ms) => Promise.all([frage('hoch', was, d, ms), frage('hochhinten', was, d, ms)]),
+    platz = () => frage('aufzug', 'hochplatz', {}, 1500);
+  ruf('hochhinten', 'lebt');
+  let v = null;
+  try {
+    while (hziel) {
+      let s = hziel;
+      if (!aktiv) {
+        hziel = null;
+        await beide('geladen', { z: zeichen(s.hochbar) }, 9000);
+        await beide('tausch', { z: zeichen(s.hochbar) }, 9000);
+        hsteht = zeichen(s.hochbar);
+        await platz();
+        continue;
+      }
+      v = vorhang(s.kulisse ? s.kulisse.name : '');
+      await warte(90);
+      await v.zu();
+      while (hziel) {
+        s = hziel;
+        hziel = null;
+        const z = zeichen(s.hochbar),
+          t0 = performance.now();
+        v.name(s.kulisse ? s.kulisse.name : '');
+        const drin = await frage('aufzug', 'hochkorb', {}, 900);
+        await frage('hoch', 'klar', { ein: true });
+        let laeuft = drin && (await frage('hochhinten', 'innen', { ein: true }));
+        const y = (n) => ruf('aufzug', 'hochy', { y: n });
+        if (laeuft) {
+          await warte(60);
+          v.luke(true);
+          const t1 = performance.now();
+          const lauf = () => {
+            if (!laeuft) return;
+            const t = performance.now() - t1,
+              u = weich(t / 190);
+            y(480 * (1 - u) + (u === 1 ? Math.sin(t / 95) * 5 : 0));
+            setTimeout(lauf, u === 1 ? 33 : 16);
+          };
+          lauf();
+        }
+        await beide('geladen', { z }, 9000);
+        await beide('tausch', { z }, 9000);
+        hsteht = z;
+        await warte(Math.max(0, PLAN.mit - (performance.now() - t0)));
+        if (laeuft) {
+          laeuft = false;
+          const t1 = performance.now();
+          for (let u = 0; u < 1; ) {
+            u = klemm((performance.now() - t1) / 120);
+            y(480 * u * u);
+            await warte(16);
+          }
+          v.luke(false);
+          await bilder(3);
+          await warte(45);
+        }
+        await platz();
+        await Promise.all([frage('hoch', 'klar', { ein: false }), frage('hochhinten', 'innen', { ein: false })]);
+        await warte(60);
+      }
+      await v.auf();
+      v.weg();
+      v = null;
+    }
+  } catch (e) {
+    console.error('Fahrt hochkant', e);
+    if (v) v.weg();
+    frage('hoch', 'klar', { ein: false });
+    frage('hochhinten', 'innen', { ein: false });
+    platz();
+  }
+  clearInterval(puls);
+  hfaehrt = false;
+  if (hziel) hochFahrt();
+}
+if (AUFZUG && !VOR)
+  Object.assign(TUT, {
+    hochkorb: () => !!window.hochKorb && window.hochKorb(),
+    hochy: (d) => window.hochY && window.hochY(Number(d.y) || 0),
+    hochplatz: () => (window.hochPlatz && window.hochPlatz(), true),
+  });
+// Fragt die Quelle „hoch“, ob sie da ist und gleich selbst fährt
+window.hochFaehrt = () => frage('hoch', 'lebt', {}, 500);

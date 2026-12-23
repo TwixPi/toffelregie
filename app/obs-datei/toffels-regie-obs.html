@@ -440,9 +440,12 @@ function anzeigen() {
     HQ = neu;
     hochda = da.length > 0;
   }
+  const HT = new Map(); // im Aufzug kommen 60 Plätze je Sekunde: Größe und Zuschnitt der Quelle dafür kurz merken
   async function hochstellen(boxen) {
     for (const b of boxen) for (const q of HQ) if (q.id === b.id) try {
-      const wo = { sceneName: q.szene, sceneItemId: q.item, canvasUuid: q.lw }, t = mitGroesse((await o.frag('GetSceneItemTransform', wo)).sceneItemTransform, q.name), n = hochplatz(b, t, q.f);
+      const wo = { sceneName: q.szene, sceneItemId: q.item, canvasUuid: q.lw }, k = kenn(q.szene, q.item, q.lw), alt = HT.get(k);
+      const t = alt && Date.now() - alt.zeit < 1500 ? alt.t : mitGroesse((await o.frag('GetSceneItemTransform', wo)).sceneItemTransform, q.name), n = hochplatz(b, t, q.f);
+      HT.set(k, { t, zeit: Date.now() });
       if (n) await o.frag('SetSceneItemTransform', { ...wo, sceneItemTransform: n });
     } catch {}
   }

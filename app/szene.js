@@ -230,8 +230,19 @@ function stand(s) {
   if (fassung && s.fassung !== fassung) return neueFassung(s);
   fassung = s.fassung;
   merkeStand(s);
-  if (A === 'aufzug' && window.brueckeHoch) window.brueckeHoch(s.hochplan);
-  if (A === 'spiel' || HOCHK) return anwenden(s);
+  if (A === 'aufzug' && window.brueckeHoch) window.brueckeHoch(s);
+  if (A === 'spiel') return anwenden(s);
+  if (HOCHK) {
+    if (!Z || zeichen(s.hochbar) === kzeichen) {
+      if (bereit) {
+        if (bereit.n) bereit.n.remove();
+        bereit = null;
+      }
+      anwenden(s);
+    } else vorbereiten(s);
+    if (A === 'hoch') hochStand(s);
+    return;
+  }
   const z = zeichen(s.kulisse);
   if (A !== 'aufzug') {
     if (!Z || z === kzeichen) {

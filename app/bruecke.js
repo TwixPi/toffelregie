@@ -58,19 +58,42 @@ if (window.parent !== window && document.body.dataset.ansicht === 'aufzug') {
       await frage_('vorzeichnen', { an: false });
     }
   };
-  // Hochkant (Beta): Plätze auf der zweiten Leinwand. Nur schicken, wenn sich etwas ändert, sonst ließe sich dort nichts von Hand schieben
-  let hochplan = [],
-    hochweg = '';
+  // Hochkant (Beta): Plätze auf der zweiten Leinwand. Nur schicken, wenn sich etwas ändert, sonst ließe sich dort nichts von Hand schieben.
+  // Wechselt die Bar und die Hochkant-Quelle fährt mit dem Aufzug, wartet das Umstellen, bis der Vorhang zu ist und sie Bescheid gibt
+  let hoch = { hochplan: [], hochkorb: null },
+    hochweg = '',
+    hochbar = null,
+    wartet = 0;
   function hochStell() {
     if (!da || !lage.hoch) return void (hochweg = '');
-    const j = JSON.stringify(hochplan);
-    if (!steuere || j === hochweg) return;
+    const j = JSON.stringify(hoch.hochplan);
+    if (!steuere || j === hochweg || Date.now() < wartet) return;
     hochweg = j;
-    bitte('stell', { ort: 'hoch', boxen: hochplan });
+    bitte('stell', { ort: 'hoch', boxen: hoch.hochplan });
   }
-  window.brueckeHoch = (l) => {
-    if (!Array.isArray(l)) return;
-    hochplan = l;
+  window.brueckeHoch = async (s) => {
+    if (!Array.isArray(s.hochplan)) return;
+    const id = s.hochbar ? s.hochbar.id : '',
+      neu = hochbar !== null && id !== hochbar;
+    hoch = s;
+    hochbar = id;
+    if (neu && da && lage.hoch) {
+      wartet = Date.now() + 15000;
+      if (!(await window.hochFaehrt())) wartet = 0;
+      else setTimeout(hochStell, 15100); // meldet sie sich nie wieder, dann eben so
+    }
+    hochStell();
+  };
+  const imKorb = (y) => bitte('stell', { ort: 'hoch', boxen: [{ ...hoch.hochkorb, y: hoch.hochkorb.y + y * 1.3 }] });
+  window.hochKorb = () => {
+    if (!da || !steuere || !lage.hoch || !hoch.hochkorb) return false;
+    imKorb(480);
+    return true;
+  };
+  window.hochY = (y) => hoch.hochkorb && imKorb(y);
+  window.hochPlatz = () => {
+    wartet = 0;
+    hochweg = '';
     hochStell();
   };
   // Befehle vom Server: Es gibt nur einen einzigen, „stell diese freigegebenen Quellen dorthin“
