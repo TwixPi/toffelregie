@@ -240,18 +240,6 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     if (!B.da) verpasst = true;
     leitung.obs({ tat: 'stell', ort: 'bar', boxen: l });
   }
-  // Platz des Avatars im Förderkorb: So, wie er gegenüber dem vorgesehenen Platz der Bar verschoben ist, steht er auch im Korb
-  const korb = () => {
-    const id = Z.kulisse,
-      a = Z.frei.avatar && (mass() || box(id).avatar) && kiste(id).avatar;
-    if (!a) return null;
-    if (mass()) return { id: 'avatar', ...passend({ x: 809, y: 250, b: 300 }), ...bezug(id), ziel: a };
-    const v = vorgabe(id),
-      g = 300 / v.b,
-      theke = v.y + 1.52 * v.b;
-    return { id: 'avatar', x: 959 - (v.x + v.b / 2 - a.x) * g, y: 706 - (theke - a.y) * g, b: a.b * g, ...bezug(id), ziel: a };
-  };
-
   // ---------- Hochkant (Beta). Hat die laufende Bar kein Hochkant-Bild, steht dort die erste, die eins hat
   const hochAnsichten = (id) =>
       Object.values(HOCH).filter((h) => (h.fuer.startsWith('name:') ? eigen(id)?.name === h.fuer.slice(5) : h.fuer === id || Z.mitgeliefert[h.fuer]?.id === id)),
@@ -298,13 +286,6 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     for (const a of Z.frei.alerts) l.push({ id: a.id, ...p.alarme[a.id] });
     return l;
   }
-
-  // Derselbe Korb wie in der breiten Ansicht, 1,3-fach und in der Mitte des Handybilds (Maße wie .hochschacht in szene.css)
-  const hochkorb = () => {
-    const k = korb(),
-      h = hochbar();
-    return k && h ? { id: 'avatar', x: rund((k.x - 959.5) * 1.3 + 540), y: rund((k.y - 490) * 1.3 + 960), b: rund(k.b * 1.3), ...bezug(h.bar) } : null;
-  };
 
   // ---------- Meldungen aus OBS (nur von der Datei auf Toffels PC)
   const B = { da: false, zeit: 0, art: '', quellen: [], lage: '', datei: 0, hoch: false, hochda: [] };
@@ -906,7 +887,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
       aussehen: Z.aussehen,
       timer: Z.timer,
       // Plätze für Toffels Quellen gehen nur an die Datei auf seinem PC
-      ...(steuert ? { korb: korb(), umbau: stellplan(Z.kulisse), hochplan: hochplan(), hochkorb: hochkorb() } : {}),
+      ...(steuert ? { umbau: stellplan(Z.kulisse), hochplan: hochplan() } : {}),
     };
   };
   // Zusätzlich fürs Dashboard: erst alles, was Helfer sehen dürfen, dann das für Chefs

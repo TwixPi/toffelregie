@@ -443,7 +443,7 @@ const zuviel = (m, ip, max) => (m.set(ip, (m.get(ip) || 0) + 1), m.get(ip) > max
 // Bilder und Schriften liegen im Material-Ordner. Fehlt ein Bild, kommt eine einfache Zeichnung aus ersatz.js, fehlt eine Schrift, nimmt der Browser seine
 const MATERIALTEIL = {};
 for (const [ort, l] of [
-  ['bilder', ['bar.webp', 'spiel.webp', 'schacht.webp', 'traeger.webp', 'foerderkorb.webp']],
+  ['bilder', ['bar.webp', 'spiel.webp', 'schacht.webp', 'tor-breit-l.webp', 'tor-breit-r.webp', 'tor-hoch-l.webp', 'tor-hoch-r.webp']],
   ['schrift', ['schmal.woff2', 'rund.woff2']],
 ])
   for (const n of l) {
@@ -451,7 +451,7 @@ for (const [ort, l] of [
     if (fs.existsSync(f)) MATERIALTEIL[n] = [fs.readFileSync(f), TYP[path.extname(n)]];
     else if (ERSATZ.bilder[n]) MATERIALTEIL[n] = [ERSATZ.bilder[n], 'image/svg+xml'];
   }
-const CODE = ['dashboard.css', 'szene.css', ...['dashboard', 'kulissen', 'bauen', 'alarm', 'hochkant', 'chatbild', 'szene', 'bruecke', 'fahrt', 'pruef'].map((n) => n + '.js')];
+const CODE = ['dashboard.css', 'szene.css', ...['dashboard', 'kulissen', 'bauen', 'alarm', 'hochkant', 'chatbild', 'szene', 'bruecke', 'tor', 'fahrt', 'pruef'].map((n) => n + '.js')];
 const STATISCH = { ...Object.fromEntries(CODE.map((n) => [n, [fs.readFileSync(path.join(__dirname, n)), TYP[path.extname(n)]]])), ...MATERIALTEIL };
 // Auch neue feste Bars sind eine neue Fassung, sonst lädt OBS sie erst beim nächsten Wechsel
 const VER = hash(Buffer.concat([...Object.values(STATISCH).map(([b]) => b), Buffer.from([...Object.values(R.FEST), ...Object.values(R.HOCH)].map((k) => k.inhalt).join())])).slice(0, 8);
@@ -467,7 +467,7 @@ const ANMELDEN = (f = '') =>
 const RAUS = '<form method="post" action="/raus"><button class="leise">Anderes Konto nehmen</button></form>';
 const szene = (v, vor) =>
   kopf('Einblendung ' + v, 'szene') +
-  `<body data-ansicht="${v}"${vor ? ' data-vorschau="1"' : ''}><div id="b"></div>${vor ? js('chatbild', 'szene') : js('chatbild', 'szene', 'bruecke', 'fahrt')}</body></html>`;
+  `<body data-ansicht="${v}"${vor ? ' data-vorschau="1"' : ''}><div id="b"></div>${vor ? js('chatbild', 'szene') : js('chatbild', 'szene', 'bruecke', 'tor', 'fahrt')}</body></html>`;
 const OFFEN = require('./offen.js')({ kopf, esc, pfad: __dirname, basis: BASIS, betreiber: BETREIBER, quelle: QUELLE, cloudflare: IPKOPF === 'cf-connecting-ip' });
 
 // Twitch-Anmeldung ohne Zusatzrechte. Der Token dient nur zum Erkennen und wird sofort entwertet

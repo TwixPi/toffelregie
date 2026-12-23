@@ -71,7 +71,7 @@ Alles im Ordner `material/` ist freiwillig. Was fehlt, wird ersetzt.
 ```
 material/
   bilder/   bar.webp, spiel.webp (Hintergrund im Dashboard)
-            schacht.webp 1920x745, traeger.webp 1920x58, foerderkorb.webp 707x1240 (Aufzug)
+            schacht.webp 1920x745, tor-breit-l/-r.webp zusammen 1920x1080, tor-hoch-l/-r.webp zusammen 1080x1920 (Aufzug)
   schrift/  schmal.woff2, rund.woff2
   deck/     Symbole fürs Stream Deck, Namen wie in app/ersatz.js
   bars/     fertige Bars als ZIP, Aufbau wie app/beispiel/

@@ -18,7 +18,7 @@ const keks = (r) => (r.h['set-cookie'] || []).map((x) => x.split(';')[0]).find((
   ok('ohne Bars gibt es die Beispielbar, und sie ist gewählt', l.length === 1 && l[0].name === 'Beispielbar' && Object.keys(Z.kulissen)[0] === Z.kulisse && l[0].bildschirm.b === 1120);
   ok('nur der Streamer ist eingetragen', Object.keys(Z.leute).join() === '1001' && Z.leute['1001'].name === 'streamer');
   let bilder = true;
-  for (const n of ['bar', 'spiel', 'schacht', 'traeger', 'foerderkorb']) { const r = await q(`/a/${n}.webp`); bilder &&= r.s === 200 && r.h['content-type'] === 'image/svg+xml' && r.t.startsWith('<svg'); }
+  for (const n of ['bar', 'spiel', 'schacht', 'tor-breit-l', 'tor-breit-r', 'tor-hoch-l', 'tor-hoch-r']) { const r = await q(`/a/${n}.webp`); bilder &&= r.s === 200 && r.h['content-type'] === 'image/svg+xml' && r.t.startsWith('<svg'); }
   ok('fehlende Bilder kommen als Zeichnung', bilder);
   ok('fehlende Schrift stört nicht', (await q('/a/schmal.woff2')).s === 303);
   const si = await q('/sicherheit'), co = await q('/code');

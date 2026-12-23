@@ -60,7 +60,7 @@ if (window.parent !== window && document.body.dataset.ansicht === 'aufzug') {
   };
   // Hochkant (Beta): Plätze auf der zweiten Leinwand. Nur schicken, wenn sich etwas ändert, sonst ließe sich dort nichts von Hand schieben.
   // Wechselt die Bar und die Hochkant-Quelle fährt mit dem Aufzug, wartet das Umstellen, bis der Vorhang zu ist und sie Bescheid gibt
-  let hoch = { hochplan: [], hochkorb: null },
+  let hoch = { hochplan: [] },
     hochweg = '',
     hochbar = null,
     wartet = 0;
@@ -84,13 +84,6 @@ if (window.parent !== window && document.body.dataset.ansicht === 'aufzug') {
     }
     hochStell();
   };
-  const imKorb = (y) => bitte('stell', { ort: 'hoch', boxen: [{ ...hoch.hochkorb, y: hoch.hochkorb.y + y * 1.3 }] });
-  window.hochKorb = () => {
-    if (!da || !steuere || !lage.hoch || !hoch.hochkorb) return false;
-    imKorb(620);
-    return true;
-  };
-  window.hochY = (y) => hoch.hochkorb && imKorb(y);
   window.hochPlatz = () => {
     wartet = 0;
     hochweg = '';

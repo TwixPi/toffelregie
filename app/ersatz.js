@@ -12,24 +12,22 @@ const schacht = svg(
     [560, 1330].map((x) => `<rect x="${x}" width="30" height="745" fill="#4b4f55"/><rect x="${x + 10}" width="6" height="745" fill="#7a8088"/>`).join('') +
     [250, 1670].map((x) => `<rect x="${x - 60}" y="340" width="120" height="60" fill="#ffcf7a" opacity=".12"/><rect x="${x - 14}" y="350" width="28" height="40" rx="8" fill="#ffd98f"/>`).join(''),
 );
-const traeger = svg(
-  1920,
-  58,
-  `<rect width="1920" height="58" fill="#3a3f46"/><rect width="1920" height="8" fill="#5c636c"/><rect y="50" width="1920" height="8" fill="#22262b"/>` +
-    reihe(32, (i) => `<circle cx="${30 + i * 60}" cy="29" r="6" fill="#6d757f"/>`),
-);
-// Maße wie in fahrt.js und szene.css: Schild bei 139/263, Öffnung ab 353, Tür ab 827
-const korb = svg(
-  707,
-  1240,
-  `<defs><pattern id="w" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="60" height="60" fill="#17181b"/><rect width="30" height="60" fill="#e8b419"/></pattern></defs>` +
-    `<path d="M40 330L110 190H597L667 330V1200H40Z" fill="#241c1a"/><rect x="345" width="17" height="190" fill="#6d757f"/>` +
-    `<path d="M30 330L105 180H602L677 330Z" fill="#7c2f28"/><rect x="129" y="253" width="448" height="98" rx="8" fill="#2a2d33" stroke="#8a919b" stroke-width="5"/>` +
-    `<circle cx="353" cy="420" r="60" fill="#ffcf7a" opacity=".14"/><circle cx="353" cy="410" r="16" fill="#ffdf9d"/>` +
-    `<rect x="30" y="330" width="42" height="870" fill="#7c2f28"/><rect x="636" y="330" width="42" height="870" fill="#7c2f28"/>` +
-    `<rect x="30" y="827" width="648" height="373" fill="#8d372e"/><rect x="30" y="827" width="648" height="44" fill="url(#w)"/>` +
-    `<path d="M80 910H628V1160H80Z" fill="none" stroke="#5f231d" stroke-width="10"/>`,
-);
+// Ein Torflügel: Stahlplatte mit Gitterfenster und Warnstreifen. Rechts ist derselbe gespiegelt
+const tor = (b, h, rechts) => {
+  const f = { x: b * 0.3, y: h * 0.14, b: b * 0.58, h: h * (h > b * 2 ? 0.34 : 0.44) },
+    y = f.y + f.h + h * 0.05;
+  return svg(
+    b,
+    h,
+    `<defs><pattern id="w" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="60" height="60" fill="#17181b"/><rect width="30" height="60" fill="#e8b419"/></pattern></defs>` +
+      `<g${rechts ? ` transform="translate(${b} 0) scale(-1 1)"` : ''}><path fill-rule="evenodd" fill="#7c2f28" d="M0 0H${b}V${h}H0ZM${f.x} ${f.y}h${f.b}v${f.h}h${-f.b}Z"/>` +
+      `<rect x="${f.x}" y="${f.y}" width="${f.b}" height="${f.h}" fill="none" stroke="#5f231d" stroke-width="14"/>` +
+      reihe(5, (i) => `<rect x="${f.x + ((i + 1) * f.b) / 6 - 5}" y="${f.y}" width="10" height="${f.h}" fill="#4a1d18"/>`) +
+      `<rect y="${y}" width="${b}" height="${h * 0.05}" fill="url(#w)"/><rect x="${b - 26}" width="26" height="${h}" fill="#3a3f46"/>` +
+      reihe(12, (i) => `<circle cx="${b - 13}" cy="${(i + 0.5) * (h / 12)}" r="6" fill="#8a919b"/>`) +
+      `</g>`,
+  );
+};
 const bar = svg(
   1280,
   720,
@@ -99,4 +97,4 @@ const deckbilder = () =>
     ];
   });
 
-module.exports = { bilder: { 'schacht.webp': schacht, 'traeger.webp': traeger, 'foerderkorb.webp': korb, 'bar.webp': bar, 'spiel.webp': spiel }, deckbilder, crc };
+module.exports = { bilder: { 'schacht.webp': schacht, 'tor-breit-l.webp': tor(960, 1080), 'tor-breit-r.webp': tor(960, 1080, true), 'tor-hoch-l.webp': tor(540, 1920), 'tor-hoch-r.webp': tor(540, 1920, true), 'bar.webp': bar, 'spiel.webp': spiel }, deckbilder, crc };
