@@ -51,10 +51,42 @@ function Need-Obs {
   if (-not $o) { Stop-Mit 'OBS ist auf diesem PC nicht zu finden.' }
   $o
 }
+# Offene Fenster eines Programms: Kennung und Titel
+function Get-Fenster([int]$id) {
+  if (-not ('ToffelsRegie.Fenster' -as [type])) {
+    Add-Type -Namespace ToffelsRegie -Name Fenster -MemberDefinition @'
+public delegate bool Jedes(System.IntPtr h, System.IntPtr l);
+[System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnumWindows(Jedes f, System.IntPtr l);
+[System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint p);
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);
+[System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(System.IntPtr h);
+[System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
+public static void Schliessen(long h) { PostMessage((System.IntPtr)h, 0x10, System.IntPtr.Zero, System.IntPtr.Zero); }
+public static System.Collections.Generic.Dictionary<long, string> Liste(uint pid) {
+  var r = new System.Collections.Generic.Dictionary<long, string>();
+  EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) { var s = new System.Text.StringBuilder(300); GetWindowText(h, s, 300); if (s.Length > 0) r[(long)h] = s.ToString(); } return true; }, System.IntPtr.Zero);
+  return r;
+}
+'@
+  }
+  [ToffelsRegie.Fenster]::Liste([uint32]$id).GetEnumerator() | ForEach-Object { [pscustomobject]@{ Id = $_.Key; Titel = $_.Value } }
+}
+# Ordentlich schließen wie mit dem X, nie abschießen. Das Fenster »Fehlende Dateien« zeigt OBS oft beim Start und lässt sich davor nicht schließen. Es zuzumachen ändert nichts
 function Close-Obs($obs) {
   if (-not $obs.Laeuft) { return }
-  [void]$obs.Prozess.CloseMainWindow()
-  if (-not $obs.Prozess.WaitForExit(25000)) { Stop-Mit 'OBS geht nicht zu. Vielleicht fragt es gerade etwas. Bitte schließ es selbst und starte das hier noch mal. Verändert wurde nichts.' }
+  $p = $obs.Prozess
+  for ($i = 0; $i -lt 10 -and -not $p.HasExited; $i++) {
+    $l = @(Get-Fenster $p.Id)
+    $extra = @($l | Where-Object { $_.Titel -notmatch '^OBS (Studio )?\d' })
+    $fehlt = @($extra | Where-Object { $_.Titel -match '^(Fehlende Dateien|Missing Files)$' })
+    if ($fehlt) { $fehlt | ForEach-Object { [ToffelsRegie.Fenster]::Schliessen($_.Id) }; Start-Sleep -Milliseconds 700; continue }
+    if ($i % 4 -eq 0) { $l | Where-Object { $_.Titel -match '^OBS (Studio )?\d' } | ForEach-Object { [ToffelsRegie.Fenster]::Schliessen($_.Id) } }
+    if ($p.WaitForExit(3000)) { break }
+  }
+  if (-not $p.HasExited) {
+    $t = @(Get-Fenster $p.Id | Where-Object { $_.Titel -notmatch '^OBS (Studio )?\d' } | ForEach-Object { "»$($_.Titel)«" }) -join ', '
+    Stop-Mit ('OBS geht nicht zu.' + $(if ($t) { " Offen ist noch: $t. Mach das zu" } else { ' Bitte schließ es selbst' }) + ' und starte das hier noch mal. Verändert wurde nichts.')
+  }
   Start-Sleep -Milliseconds 800
 }
 # Über den Explorer starten: So gehört OBS zu Windows und geht nicht mit der KI zusammen aus
@@ -283,7 +315,7 @@ try {
     'einbauen' {
       if (-not $Bar) { Stop-Mit 'Es fehlt -Bar, die Szene für die Bar.' }
       $s = Save-Vorher (Need-Obs) "vor dem Einbauen in »$Bar«"
-      $a = Invoke-Regie 'einbauen' @{ bar = $Bar; spiel = $Spiel; avatar = $Avatar; bildschirm = $Bildschirm; alerts = @($Alerts -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+      $a = Invoke-Regie 'einbauen' @{ bar = $Bar; spiel = $Spiel; avatar = $Avatar; bildschirm = $Bildschirm; alerts = @($Alerts -split '\\?\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
       $a | Add-Member -NotePropertyName sicherung -NotePropertyValue $s.name -Force
       Send-Antwort $a
     }

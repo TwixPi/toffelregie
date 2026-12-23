@@ -76,6 +76,7 @@ ${cloudflare ? '<p>Die Verbindung zur Webseite läuft über Cloudflare, wie bei 
 
 <h2>Was im Bild landen kann</h2>
 <ul>
+<li>Lässt du deine KI einrichten, bekommt sie nur einen Einmal-Code (30 Minuten, einmal einlösbar, nur du kannst ihn machen). Das Skript dazu löst ihn ein, legt den Regie-Link mit deinem Windows-Konto verschlüsselt ab und zeigt weder ihn noch dein OBS-Passwort an. Was die KI selbst auf deinem PC darf, entscheidest du bei ihr, nicht wir. Vor jeder Änderung macht das Skript eine Sicherung: <a href="/ki">Erklärung</a>, <a href="/ki/regie.ps1">Skript</a>.</li>
 <li>Neue Bars von deiner KI bleiben gesperrt, bis ein Chef sie freigibt. Es sei denn, du erlaubst ihr ausdrücklich, selbst live zu schalten.</li>
 <li>Bars laufen eingesperrt auf einer eigenen Adresse. Aus dem Internet nachladen ist gesperrt, und sie kommen weder an die Regie noch an OBS. Eine mit Absicht böse gebaute Bar könnte aber später etwas anderes zeigen oder abspielen als in der Vorschau, und ganz dicht ist so eine Sperre im Browser nie. Gib darum nur frei, was du oder deine KI gebaut habt.</li>
 <li>Der Chat erscheint 3 Sekunden verzögert. Was AutoMod oder Mods bis dahin löschen, ist nie zu sehen. Danach Gelöschtes verschwindet sofort.</li>

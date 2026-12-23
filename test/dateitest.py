@@ -112,7 +112,7 @@ def laufen(c):
     """Die Datei, wie sie in OBS läuft. Unsere Webseite ist ein Stummel und hier der Angreifer"""
     def start(o,av={'name':'Cam','m':[.4,.1,.2,.8],'r':.5625,'s':[0,0,1,.5625]},alerts=()):
         o.daten['toffels_regie']={'avatar':av,'spiel':{'name':'Game'},'alerts':list(alerts)};[o.rein('Bar',n) for n in('Regie Hinten','Regie Bar','Regie Aufzug')];[o.rein('Spiel',n) for n in('Regie Gameplay','Regie Aufzug')]
-        g=seite(c,o,URL+'#aufzug='+'z'*32+'.'+'s'*32+'&pw=a-b-c');f=lambda:[f for f in g.frames if '/o/aufzug' in f.url][0];warte(g,lambda:len(g.frames)>1 and (f().evaluate('(window.P||[]).some(p=>p.lage&&p.lage.lage=="da")')));g.F=f();return g
+        g=seite(c,o,URL+'#aufzug='+'z'*32+'.'+'s'*32+'&pw=a-b-c');f=lambda:[f for f in g.frames if '/o/aufzug' in f.url][0];warte(g,lambda:len(g.frames)>1 and (f().evaluate('(window.P||[]).some(p=>p.lage&&"art" in p.lage)')));g.F=f();return g
     letzt=lambda g:g.F.evaluate('window.P.filter(p=>p.lage).pop().lage')
     def bitte(g,d,ms=250):g.F.evaluate('d=>B(d)',d);g.wait_for_timeout(ms)
     P={'id':'avatar','x':100,'y':200,'b':1000,'s':[0,0,1,.5625],'rand':{'r':700}}

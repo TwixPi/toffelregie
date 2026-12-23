@@ -58,7 +58,7 @@ Alle Antworten sind JSON. `ok: false` heißt: nichts oder nicht alles passiert, 
 | `pruefen` | Was da ist: OBS, Version, WebSocket, Verbindung zur Regie. Ändert nichts |
 | `verbinden -Code CODE` | Löst den Einmal-Code ein, den Toffel dir gegeben hat, und holt unsere OBS-Datei. Einmal nötig |
 | `uebersicht` | Alle Szenen mit Quellen, Art, Reihenfolge, Größe, und was gerade eingebaut ist |
-| `einbauen -Bar SZENE -Avatar QUELLE -Bildschirm QUELLE -Alerts "A\|B"` | Legt die drei Quellen an, gibt seine Quellen frei, sortiert und prüft die Reihenfolge. Beliebig oft wiederholbar, auch mit anderer Auswahl. Avatar, Bildschirm und Alerts darfst du weglassen |
+| `einbauen -Bar SZENE -Avatar QUELLE -Bildschirm QUELLE -Alerts QUELLEN` | Legt die drei Quellen an, gibt seine Quellen frei, sortiert und prüft die Reihenfolge. Beliebig oft wiederholbar, auch mit anderer Auswahl. Avatar, Bildschirm und Alerts darfst du weglassen |
 | `messen -Was avatar` | Misst aus, wo im Kamerabild die Figur ist, damit sie in jeder Bar gleich gut sitzt. Die Szene mit dem Avatar muss gerade laufen und er davor sitzen |
 | `messen -Was "ALERT"` | Dasselbe für einen Alert. Wartet bis zu 60 Sekunden, in der Zeit einen Testalert auslösen |
 | `lage` | Fragt unseren Server, ob OBS verbunden ist, welche Szene er erkennt und wo die Quellen liegen |
@@ -67,6 +67,12 @@ Alle Antworten sind JSON. `ok: false` heißt: nichts oder nicht alles passiert, 
 | `sicherungen` | Listet alle Stände mit Datum |
 | `zurueck -Ja` | Stellt „original“ wieder her, oder mit `-Stand NAME` einen anderen. Schließt OBS dafür ordentlich und startet es wieder, dauert etwa 20 Sekunden. Vorher sichert es den jetzigen Stand, man kann also auch das Zurück zurücknehmen |
 | `entfernen` | Nimmt nur unsere Quellen wieder heraus, alles andere bleibt, wie es jetzt ist |
+
+Beispiel, mehrere Alerts mit senkrechtem Strich getrennt:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$o\regie.ps1" einbauen -Bar "Quatschen" -Avatar "Meine Cam" -Bildschirm "Spiel" -Alerts "Follower Alert|Sub Alert"
+```
 
 Unsere Datei `toffels-regie-obs.html` muss im Ordner „Toffels Regie“ liegen bleiben, OBS lädt sie bei jedem Start.
 
