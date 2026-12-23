@@ -232,3 +232,9 @@ body {
   text-shadow: 0 2px 6px #000;
   background: repeating-linear-gradient(135deg, rgba(255, 141, 107, 0.6) 0 14px, rgba(90, 40, 25, 0.72) 14px 28px);
 }
+/* Hochkant (Beta) für OBS: die Fläche ist 9:16, sonst fehlt unten fast die Hälfte */
+[data-ansicht^='hoch'] #b,
+[data-ansicht^='hoch'] .ebene {
+  width: 1080px;
+  height: 1920px;
+}

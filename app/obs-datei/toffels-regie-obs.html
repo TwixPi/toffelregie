@@ -409,7 +409,9 @@ function anzeigen() {
           quellen.push({ id, ort, jetzt: szene === s.currentProgramSceneName, x: Math.round(eck(t)[0] * f), y: Math.round(eck(t)[1] * f), b: Math.round(Math.abs(t.width) * f), h: Math.round(Math.abs(t.height) * f), s: zuschnitt(t) });
         }
       }
-      if (alles || hochda) await hochsuche(alles);
+      // Eine zweite Leinwand kommt selten dazu: alle 10 Sekunden nachsehen reicht
+      const hneu = alles || Date.now() - hzeit > 10000;
+      if (hneu || hochda) await hochsuche(hneu);
       Q = neu;
       szenen = arten;
       art = artVon(s.currentProgramSceneName);
@@ -420,9 +422,10 @@ function anzeigen() {
     laeuft = false;
   }
   // Hochkant: In welchen Szenen der zweiten Leinwand liegt unsere Bar, und welche freigegebenen Quellen liegen daneben?
-  let hszenen = [];
+  let hszenen = [], hzeit = 0;
   async function hochsuche(alles) {
     if (alles) {
+      hzeit = Date.now();
       hszenen = [];
       for (const c of await hochkante()) for (const { sceneName } of (await o.frag('GetSceneList', { canvasUuid: c.lw })).scenes) hszenen.push({ szene: sceneName, lw: c.lw, f: c.b / 1080 });
     }
