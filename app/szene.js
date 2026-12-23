@@ -259,15 +259,15 @@ function stand(s) {
   meisterStand(s);
 }
 // ---------- Link für eine einzelne Szene: zeigt immer nur sie, ohne Chat, Timer und Aufzug
-let neuLaden = false;
+let neuerCode = false;
 function einzelStand(s) {
   if (!fassung && gemischt(s.fassung)) return;
-  if (fassung && s.fassung !== fassung) neuLaden = true; // neuer Code: erst neu laden, wenn man es nicht sieht
+  if (fassung && s.fassung !== fassung) neuerCode = true; // neuer Code: erst neu laden, wenn man es nicht sieht
   else fassung = s.fassung;
   merkeStand(s);
   anwenden(s);
 }
-if (EINZEL) addEventListener('obsSourceActiveChanged', () => neuLaden && !aktiv && location.reload());
+if (EINZEL) addEventListener('obsSourceActiveChanged', () => neuerCode && !aktiv && location.reload());
 function einzelBild(k) {
   const z = k ? zeichen(k) + (k.inhalt || '') : '';
   if (z === kzeichen) return (kn || []).forEach(([n, hinten]) => schneide(n, k, hinten));
@@ -406,6 +406,7 @@ if (VOR) {
         }
       }
     } catch {}
+    ab.abort(); // auch nach einem Fehler hier auf der Seite: sonst bliebe die alte Leitung offen und es würden immer mehr
     clearTimeout(stopp);
     // Ohne Verbindung erfahren wir nicht, was gelöscht wird. Nach 10 Sekunden darum lieber gar kein Chat im Bild
     chatweg ||= setTimeout(() => T.chat.replaceChildren(), 10000);
