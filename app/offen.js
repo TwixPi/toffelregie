@@ -72,6 +72,7 @@ ${cloudflare ? '<p>Die Verbindung zur Webseite läuft über Cloudflare, wie bei 
 <li>Dein erstes Passwort hat jemand für dich gemacht und kennt es also. Setz unter „Zugriff“ ein eigenes oder schalte die Anmeldung mit Passwort ab. Wer mit Passwort da ist, steht im Protokoll mit dem Zusatz „mit Passwort“.</li>
 <li>${betreiber ? `${Wer} betreibt den Server und ist als Chef eingetragen. Du kannst ${WER} wie jeden anderen herabstufen oder sperren.` : 'Wer beim ersten Start als Chef eingetragen wurde, lässt sich wie jeder andere herabstufen oder sperren.'} Wer den Server betreibt, kann ihn technisch immer verändern, das ist bei jeder Webseite so.</li>
 <li>Sperren und ein neues Passwort beenden sofort alle Anmeldungen, Stream Decks und KI-Schlüssel, die daran hängen. „Mich überall abmelden“ gibt es unter „Zugriff“. Die OBS-Links siehst nur du.</li>
+<li>Ein Chef kann sich einen eigenen Bereich für sein eigenes OBS anlegen, zum Beispiel zum Ausprobieren. Der hat eigene Links, eine eigene Bar-Auswahl und eigene Plätze. Er kann in deinem OBS nichts ändern, und dein Bereich nichts in seinem. Verliert er den Chef-Status, geht er sofort aus. Entfernst du ihn aus der Liste, wird er gelöscht.</li>
 <li>Jeder Befehl steht mit Namen im Protokoll, auch die vom Betreiber. Gleiche Befehle kurz hintereinander stehen dort einmal. Auf der Webseite kann niemand etwas löschen. Wer den Server betreibt, könnte es technisch.</li>
 </ul>
 

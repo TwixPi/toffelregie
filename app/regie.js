@@ -96,8 +96,14 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
       console.error('Speichern:', e.message); // zum Beispiel Platte voll: weiterlaufen, beim nächsten Mal klappt es vielleicht
     }
   }
+  let geschlossen = false; // Bereich gelöscht: nichts mehr auf die Platte schreiben
+  const zu = () => {
+    geschlossen = true;
+    clearTimeout(schreibt);
+    clearTimeout(zt);
+  };
   const merke = () => {
-    if (!schreibt) schreibt = setTimeout(schreibe, 300);
+    if (!schreibt && !geschlossen) schreibt = setTimeout(schreibe, 300);
   };
   schreibe();
 
@@ -984,7 +990,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
 
   // prettier-ignore
   return {
-    nachholen, timerAb, Z, B, TUN, FEST, SCHIRM, ki, szenen, HOCH, DATEIFASSUNG, notiere, merke, schreibe, gemeldet, obsWeg, weiter, stelleBar, aktive, alleBars, barvoll, kulisse,
+    nachholen, timerAb, Z, B, TUN, FEST, SCHIRM, ki, szenen, HOCH, DATEIFASSUNG, notiere, merke, schreibe, zu, gemeldet, obsWeg, weiter, stelleBar, aktive, alleBars, barvoll, kulisse,
     einzel, einzelIds, einzelSchluessel, vorgabe, tafel, zone, barNeu, barTausch, eigen, einblendung, dashboard,
   };
 };

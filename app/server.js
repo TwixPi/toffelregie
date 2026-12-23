@@ -10,11 +10,33 @@ const { zufall, hash, gleich, text } = require('./regie.js');
 const { LOKAL, PORT, BASIS, BUEHNE, KANAL, BESITZER, HELFER, HELFERNAME, BETREIBER, QUELLE, CID, GEHEIM, IPKOPF, DATEN, MATERIAL } = require('./einstellungen.js');
 const ERSATZ = require('./ersatz.js');
 
-const leitung = { alle: () => anAlle(), obs: (d) => anObs(d) };
-const R = require('./regie.js')({ daten: DATEN, material: MATERIAL, besitzer: BESITZER, kanal: KANAL, helfer: HELFER, helfername: HELFERNAME, lokal: LOKAL, buehne: BUEHNE, leitung });
+// Je Bereich ein Kern mit eigenem Stand, eigenen Schlüsseln und eigenen Verbindungen: '' ist der des Streamers, dazu kommen eigene von Chefs (eigenes.js).
+// Immer nur eine Verbindung je Bereich steuert. So kommen sich zwei OBS nie in die Quere
+const kerne = new Map();
+function kernBauen(uid, daten) {
+  const k = {
+    uid,
+    daten,
+    obs: new Set(), // {a, art, k, darf}
+    einzeln: new Set(), // Links für einzelne Szenen: {a, id, s, k, zuletzt}
+    steuert: null, // Befehle an OBS bekommt nur die eine Verbindung, die sich mit dem Steuer-Schlüssel ausgewiesen hat
+  };
+  const leitung = { alle: () => anAlle(), obs: (d) => k.steuert && sende(k.steuert.a, 'obs', d) };
+  k.R = require('./regie.js')({ daten, material: MATERIAL, besitzer: BESITZER, kanal: KANAL, helfer: HELFER, helfername: HELFERNAME, lokal: LOKAL, buehne: BUEHNE, leitung });
+  kerne.set(uid, k);
+  return k;
+}
+const HAUPT = kernBauen('', DATEN),
+  R = HAUPT.R;
 const { Z, B, TUN, notiere, merke } = R;
+const EIGENE = require('./eigenes.js')(DATEN);
+for (const uid of EIGENE.alle()) kernBauen(uid, EIGENE.ort(uid));
+// Ein eigener Bereich gilt nur, solange sein Besitzer Chef ist
+const kernGilt = (k) => !k.uid || istChef(person(k.uid)),
+  meinKern = (p) => (istChef(p) && kerne.get(p.id)) || null,
+  kernMit = (schluessel) => [...kerne.values()].find((k) => gleich(schluessel, k.R.Z.schluessel) && kernGilt(k));
 process.on('SIGTERM', () => {
-  R.schreibe();
+  for (const k of kerne.values()) k.R.schreibe();
   process.exit(0);
 });
 
@@ -90,6 +112,15 @@ function sitzung(id, pw) {
   merke();
   return setzeCookie(KEKS, k, 30 * 86400);
 }
+// Wird jemand aus der Liste entfernt, verschwindet auch sein eigener Bereich
+function bereichWeg(uid) {
+  const k = uid && kerne.get(uid);
+  if (!k) return;
+  for (const o of [...k.obs, ...k.einzeln]) o.a.end();
+  k.R.zu();
+  kerne.delete(uid);
+  fs.rmSync(EIGENE.ort(uid), { recursive: true, force: true });
+}
 function anmelden(id, name) {
   if (!Object.hasOwn(Z.leute, id)) {
     if (Object.values(Z.leute).filter((x) => x.stand === 'wartet').length >= 100) return null;
@@ -128,6 +159,7 @@ Object.assign(TUN, {
         }
       } else if (d.tat === 'loeschen') {
         rauswerfen(d.id);
+        bereichWeg(d.id);
         delete Z.leute[d.id];
         return `${x.name} aus der Liste entfernt`;
       } else throw 0;
@@ -157,16 +189,28 @@ Object.assign(TUN, {
       return 'Anmelden mit Passwort abgeschaltet';
     },
   },
+  // Eigene Links darf jeder für seinen eigenen Bereich neu machen, die des Streamers nur er selbst
   neuelinks: {
     besitzer: true,
-    f() {
-      Z.schluessel = zufall(24);
-      Z.steuer = zufall(24);
-      for (const o of [...obs]) o.a.end();
-      obs.clear();
-      R.obsWeg();
-      KIZUGANG.weg();
+    f(d, p, k) {
+      k.R.Z.schluessel = zufall(24);
+      k.R.Z.steuer = zufall(24);
+      for (const o of [...k.obs]) o.a.end();
+      k.obs.clear();
+      k.steuert = null;
+      k.R.obsWeg();
+      if (!k.uid) KIZUGANG.weg();
       return 'Neue OBS-Links gemacht';
+    },
+  },
+  meinobs: {
+    chef: true,
+    f(d, p) {
+      if (p.id === BESITZER) throw 'Das hier ist schon dein Bereich.';
+      if (kerne.has(p.id)) throw 'Deinen eigenen Bereich gibt es schon.';
+      if (kerne.size > 5) throw 'Mehr eigene Bereiche gehen nicht.';
+      kernBauen(p.id, EIGENE.anlegen(p.id, Z));
+      return 'Eigener Bereich für das eigene OBS angelegt';
     },
   },
   // Einmal-Code, mit dem Toffels KI die Regie in OBS einbaut. Steht nur in dieser einen Antwort
@@ -197,38 +241,37 @@ const KIZUGANG = require('./kizugang.js')({
 });
 
 // ---------- Ströme: Dashboards, Einblendungen in OBS, Stream Decks
-const dash = new Set(), // {a, uid, h}
-  obs = new Set(), // {a, art, steuert}
-  einzeln = new Set(), // Links für einzelne Szenen: {a, id, k, zuletzt}
+const dash = new Set(), // {a, uid, h, mein}
   decks = new Map(); // Antwort -> Prüfsumme des Schlüssels
 // Auf eine Leitung, die gerade zugeht, nichts mehr schreiben: Das wäre ein Fehler, der den ganzen Server beendet
 const roh = (a, t) => a.writableEnded || a.destroyed || a.write(t);
 const sende = (a, n, d) => roh(a, `event: ${n}\ndata: ${JSON.stringify(d)}\n\n`);
-const artDa = (art) => [...obs].filter((o) => o.art === art).length;
-// Befehle an OBS bekommt nur die eine Verbindung, die sich mit dem Steuer-Schlüssel ausgewiesen hat
-let steuert = null;
-function uebernimm(o) {
-  if (steuert) sende(steuert.a, 'rolle', { steuert: false });
-  steuert = o;
+const artDa = (art, k = HAUPT) => [...k.obs].filter((o) => o.art === art).length;
+function uebernimm(k, o) {
+  if (k.steuert) sende(k.steuert.a, 'rolle', { steuert: false });
+  k.steuert = o;
   if (!o) return;
   Object.assign(o, { seit: Date.now(), marke: zufall(9) });
   sende(o.a, 'rolle', { steuert: true, marke: o.marke });
-  R.nachholen(); // was in der Zwischenzeit passiert ist, muss diese Verbindung noch stellen
+  k.R.nachholen(); // was in der Zwischenzeit passiert ist, muss diese Verbindung noch stellen
 }
-const anObs = (d) => steuert && sende(steuert.a, 'obs', d);
-const einblendung = (steuer) => R.einblendung(steuer, { fassung: VER, hinten: artDa('hinten') > 0, aufzug: artDa('aufzug') > 0 });
-function fuer(p) {
+const einblendung = (k, steuer) => k.R.einblendung(steuer, { fassung: VER, hinten: artDa('hinten', k) > 0, aufzug: artDa('aufzug', k) > 0 });
+// Was ein Dashboard sieht. k: der Bereich, der dort gerade offen ist
+function fuer(p, k) {
   const chef = istChef(p);
   const s = {
-    ...einblendung(false),
-    ...R.dashboard(chef),
+    ...einblendung(k, false),
+    ...k.R.dashboard(chef),
+    mein: !!k.uid, // zeigt gerade den eigenen Bereich
     ich: { id: p.id, name: p.name, chef },
-    obs: Object.fromEntries(['bar', 'spiel', 'hinten', 'aufzug', 'hoch'].map((a) => [a, artDa(a)])),
+    obs: Object.fromEntries(['bar', 'spiel', 'hinten', 'aufzug', 'hoch'].map((a) => [a, artDa(a, k)])),
     chatda: irc.da,
     kanal: KANAL,
     buehne: BUEHNE,
   };
   if (!chef) return s;
+  s.meinda = kerne.has(p.id);
+  s.api = { an: !!Z.api.hash, live: Z.api.live, zeit: Z.api.zeit };
   s.leute = Object.entries(Z.leute).map(([id, x]) => ({
     id,
     name: x.name,
@@ -239,24 +282,28 @@ function fuer(p) {
   }));
   s.decks = Z.decks.map((d) => ({ id: d.hash.slice(0, 12), name: d.name, seit: d.seit, da: [...decks.values()].includes(d.hash) }));
   // Links für einzelne Szenen dürfen alle Chefs haben: Sie zeigen nur die Szene und können sonst nichts
-  s.szenenlinks = R.alleBars().map((id) => ({
+  s.szenenlinks = k.R.alleBars().map((id) => ({
     id,
-    name: R.barvoll(id).name,
-    link: einzelLink(id),
-    hoch: (s.hoch[id]?.ansichten || []).map((h) => ({ id: 'hoch-' + h.key, name: h.name, link: einzelLink('hoch-' + h.key) })),
+    name: k.R.barvoll(id).name,
+    link: einzelLink(k, id),
+    hoch: (s.hoch[id]?.ansichten || []).map((h) => ({ id: 'hoch-' + h.key, name: h.name, link: einzelLink(k, 'hoch-' + h.key) })),
   }));
-  // Die OBS-Links sieht nur Toffel selbst. Die Schlüssel stehen hinter dem #: Dieser Teil geht nie an einen Server und steht darum in keinem Protokoll
+  // Die OBS-Links sieht nur, wem der Bereich gehört. Die Schlüssel stehen hinter dem #: Dieser Teil geht nie an einen Server und steht darum in keinem Protokoll
+  if (p.id === (k.uid || BESITZER)) {
+    const { schluessel, steuer } = k.R.Z;
+    s.obslinks = Object.fromEntries(['bar', 'spiel', 'hinten'].map((a) => [a, `${BASIS}/o/${a}#${schluessel}`]));
+    s.steuerlink = `${BASIS}/o/aufzug#${schluessel}.${steuer}`;
+  }
   if (p.id === BESITZER) {
-    s.obslinks = Object.fromEntries(['bar', 'spiel', 'hinten'].map((a) => [a, `${BASIS}/o/${a}#${Z.schluessel}`]));
-    s.steuerlink = `${BASIS}/o/aufzug#${Z.schluessel}.${Z.steuer}`;
     s.passwort = pwLesen()?.aus ? 'aus' : pwLesen()?.selbst ? 'selbst' : 'fremd';
   }
   return s;
 }
 // Eine einzelne Szene: nur ihr Bild. Geschickt wird nur, wenn sich daran etwas ändert
 function anEinzeln(o) {
-  if (!gleich(o.k, R.einzelSchluessel(o.id)) || !R.einzelIds().includes(o.id)) {
-    einzeln.delete(o);
+  const { R } = o.k;
+  if (!kernGilt(o.k) || !R.einzelIds().includes(o.id) || !gleich(o.s, R.einzelSchluessel(o.id))) {
+    o.k.einzeln.delete(o);
     return o.a.end(); // Szene gelöscht oder neuer Link: Die Seite fragt noch mal, bekommt nein und wird leer
   }
   const s = { fassung: VER, szene: R.einzel(o.id) },
@@ -265,9 +312,9 @@ function anEinzeln(o) {
   o.zuletzt = j;
   sende(o.a, 'stand', { ...s, jetzt: Date.now() });
 }
-const einzelLink = (id) => `${BASIS}/o/szene/${id}#${R.einzelSchluessel(id)}`;
+const einzelLink = (k, id) => `${BASIS}/o/szene/${id}#${k.R.einzelSchluessel(id)}`;
 function anAlle() {
-  merke();
+  for (const k of kerne.values()) k.R.merke();
   for (const [a, h] of decks) {
     const d = Z.decks.find((d) => d.hash === h);
     if (d && deckDarf(d)) sende(a, 'stand', deckstand());
@@ -279,31 +326,43 @@ function anAlle() {
   for (const d of [...dash]) {
     const p = person(d.uid),
       s = Z.sitzungen[d.h];
-    if (darfRein(p) && s && pwGilt(s)) sende(d.a, 'stand', fuer(p));
+    if (darfRein(p) && s && pwGilt(s)) sende(d.a, 'stand', fuer(p, (d.mein && meinKern(p)) || HAUPT));
     else {
       sende(d.a, 'raus', {});
       d.a.end();
       dash.delete(d);
     }
   }
-  for (const o of obs) sende(o.a, 'stand', einblendung(o === steuert));
-  for (const o of [...einzeln]) anEinzeln(o);
+  for (const k of kerne.values()) {
+    if (!kernGilt(k)) {
+      for (const o of [...k.obs]) o.a.end();
+      k.obs.clear();
+      k.steuert = null;
+      k.R.obsWeg();
+    }
+    for (const o of k.obs) sende(o.a, 'stand', einblendung(k, o === k.steuert));
+    for (const o of [...k.einzeln]) anEinzeln(o);
+  }
 }
 const puls = setInterval(() => {
-  for (const a of [...[...dash].map((d) => d.a), ...decks.keys(), ...[...obs, ...einzeln].map((o) => o.a)]) roh(a, ': da\n\n');
+  for (const a of [...[...dash].map((d) => d.a), ...decks.keys(), ...[...kerne.values()].flatMap((k) => [...k.obs, ...k.einzeln]).map((o) => o.a)]) roh(a, ': da\n\n');
 }, 20000);
 puls.unref();
 // Die Datei meldet sich alle 5 Sekunden. Bleibt das 15 Sekunden aus, hängt die Verbindung: Dann übernimmt die nächste mit demselben Schlüssel
 setInterval(() => {
-  if (steuert && Date.now() - Math.max(B.zeit, steuert.seit) > 15000) {
-    const andere = [...obs].find((x) => x.darf && x !== steuert);
-    if (B.da || andere) {
-      R.obsWeg();
-      if (andere) uebernimm(andere);
-      anAlle();
+  let neu = false;
+  for (const k of kerne.values()) {
+    if (k.steuert && Date.now() - Math.max(k.R.B.zeit, k.steuert.seit) > 15000) {
+      const andere = [...k.obs].find((x) => x.darf && x !== k.steuert);
+      if (k.R.B.da || andere) {
+        k.R.obsWeg();
+        if (andere) uebernimm(k, andere);
+        neu = true;
+      }
     }
+    if (k.R.timerAb()) neu = true;
   }
-  if (R.timerAb()) anAlle();
+  if (neu) anAlle();
 }, 5000).unref();
 function strom(q, a, rein, raus) {
   a.writeHead(200, { ...KOPF, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
@@ -317,7 +376,7 @@ function strom(q, a, rein, raus) {
 const VERZUG = LOKAL ? 150 : 3000,
   chat = [];
 const icons = require('./icons.js')({ cid: CID, geheim: GEHEIM, kanal: BESITZER });
-const insBild = (n, d) => obs.forEach((o) => sende(o.a, n, d)),
+const insBild = (n, d) => kerne.forEach((k) => k.obs.forEach((o) => sende(o.a, n, d))),
   insDash = (n, d) => dash.forEach((x) => sende(x.a, n, d));
 function chatRein(m) {
   Object.assign(m, { abz: icons.abzeichen(m.abz), mehr: icons.mehr(m.text), zeit: Date.now() });
@@ -499,7 +558,7 @@ for (const [ort, l] of [
     if (fs.existsSync(f)) MATERIALTEIL[n] = [fs.readFileSync(f), TYP[path.extname(n)]];
     else if (ERSATZ.bilder[n]) MATERIALTEIL[n] = [ERSATZ.bilder[n], 'image/svg+xml'];
   }
-const CODE = ['dashboard.css', 'szene.css', ...['dashboard', 'kulissen', 'bauen', 'alarm', 'hochkant', 'chatbild', 'szene', 'bruecke', 'tor', 'fahrt', 'pruef', 'links'].map((n) => n + '.js')];
+const CODE = ['dashboard.css', 'szene.css', ...['dashboard', 'kulissen', 'bauen', 'alarm', 'hochkant', 'chatbild', 'szene', 'bruecke', 'tor', 'fahrt', 'pruef', 'links', 'bereich'].map((n) => n + '.js')];
 const STATISCH = { ...Object.fromEntries(CODE.map((n) => [n, [fs.readFileSync(path.join(__dirname, n)), TYP[path.extname(n)]]])), ...MATERIALTEIL };
 // Auch neue feste Bars sind eine neue Fassung, sonst lädt OBS sie erst beim nächsten Wechsel
 const VER = hash(Buffer.concat([...Object.values(STATISCH).map(([b]) => b), Buffer.from([...Object.values(R.FEST), ...Object.values(R.HOCH)].map((k) => k.inhalt).join())])).slice(0, 8);
@@ -545,8 +604,11 @@ const BARCSP =
 function buehne(q, a, u, such) {
   if (q.method !== 'GET' && q.method !== 'HEAD') return nix(a, 405);
   const m = /^\/ansehen\/([0-9a-f]{24})$/.exec(u);
+  // Jeder Bereich hat seinen eigenen Ordner für Bars
+  const ordner = m ? m[1] : (/^\/b\/([0-9a-f]{24})\//.exec(u) || [])[1],
+    { R } = [...kerne.values()].find((k) => Object.values(k.R.Z.kulissen).some((x) => x.ordner === ordner) && fs.existsSync(path.join(k.daten, 'szenen', ordner))) || HAUPT;
   if (!m) return R.szenen.liefere(q, a, u, such, { ...KOPF, 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': BARCSP });
-  const id = Object.keys(Z.kulissen).find((k) => Z.kulissen[k].ordner === m[1]);
+  const id = Object.keys(R.Z.kulissen).find((k) => R.Z.kulissen[k].ordner === m[1]);
   if (!id) return nix(a, 404, 'Diese Fassung gibt es nicht mehr.');
   return html(
     a,
@@ -570,55 +632,57 @@ async function einblendungsweg(q, a, u, such) {
     return html(a, 200, einzelseite(m[1], m[2] || 'beide'), { 'Content-Security-Policy': CSP(null) });
   if (q.method === 'GET' && u === '/o/strom' && such.get('art') === 'einzel') {
     const id = String(such.get('szene')),
-      k = schluesselVon(q);
-    if (!R.einzelIds().includes(id) || !gleich(k, R.einzelSchluessel(id))) {
+      s = schluesselVon(q),
+      k = [...kerne.values()].find((k) => k.R.einzelIds().includes(id) && gleich(s, k.R.einzelSchluessel(id)) && kernGilt(k));
+    if (!k) {
       const zu = zuviel(fehlversuche.falsch, ipVon(q), 60);
       return nix(a, zu ? 429 : 401, 'Diesen Link gibt es nicht mehr.');
     }
-    const o = { a, id, k },
-      viele = [...einzeln].filter((x) => x.id === id);
+    const o = { a, id, s, k },
+      viele = [...k.einzeln].filter((x) => x.id === id);
     if (viele.length >= 12) viele[0].a.end();
-    return strom(q, a, () => (einzeln.add(o), anEinzeln(o)), () => einzeln.delete(o));
+    return strom(q, a, () => (k.einzeln.add(o), anEinzeln(o)), () => k.einzeln.delete(o));
   }
-  const [zeig, steuer] = schluesselVon(q).split('.');
-  if (!gleich(zeig, Z.schluessel)) {
+  const [zeig, steuer] = schluesselVon(q).split('.'),
+    k = kernMit(zeig);
+  if (!k) {
     zuviel(fehlversuche.falsch, ipVon(q), 60);
     return nix(a, fehlversuche.falsch.get(ipVon(q)) > 60 ? 429 : 401, 'Diesen Link gibt es nicht mehr.');
   }
-  const darf = !!steuer && gleich(steuer, Z.steuer);
+  const darf = !!steuer && gleich(steuer, k.R.Z.steuer);
   if (q.method === 'GET' && u === '/o/gilt') return json(a, darf ? 200 : 401, { gilt: darf });
   if (q.method === 'GET' && u === '/o/strom') {
     const art = such.get('art');
     if (!['bar', 'spiel', 'hinten', 'aufzug', 'hoch', 'hochhinten'].includes(art)) return nix(a, 400);
-    const o = { a, art };
+    const o = { a, art, k };
     // Zu viele Verbindungen: die älteste muss gehen. Mit dem Zeige-Link lässt sich so weder etwas verstopfen noch die steuernde Verbindung verdrängen
-    const viele = [...obs].filter((x) => x.art === art && !x.darf);
+    const viele = [...k.obs].filter((x) => x.art === art && !x.darf);
     if (!darf && viele.length >= 12) viele[0].a.end();
     return strom(
       q,
       a,
       () => {
-        obs.add(o);
+        k.obs.add(o);
         // Eine lebende Verbindung verdrängt niemand. Erst wenn sie weg ist, darf eine andere steuern
         o.darf = darf;
-        if (darf && !steuert) uebernimm(o);
+        if (darf && !k.steuert) uebernimm(k, o);
         else sende(a, 'rolle', { steuert: false });
         sende(a, 'chatalt', chat.filter((m) => Date.now() - m.zeit > VERZUG).slice(-15));
         anAlle();
       },
       () => {
-        obs.delete(o);
-        if (o === steuert) {
-          steuert = null;
-          R.obsWeg();
-          uebernimm([...obs].find((x) => x.darf) || null);
+        k.obs.delete(o);
+        if (o === k.steuert) {
+          k.steuert = null;
+          k.R.obsWeg();
+          uebernimm(k, [...k.obs].find((x) => x.darf) || null);
         }
         anAlle();
       },
     );
   }
   if (q.method === 'POST' && u === '/o/melden') {
-    if (!darf || !steuert) return nix(a, 403);
+    if (!darf || !k.steuert) return nix(a, 403);
     let d;
     try {
       d = JSON.parse(await koerper(q, 30000));
@@ -626,8 +690,8 @@ async function einblendungsweg(q, a, u, such) {
       return nix(a, e instanceof ZuGross ? 413 : 400);
     }
     // Melden darf nur die eine Verbindung, die gerade steuert
-    if (!d || !steuert || !gleich(d.marke, steuert.marke)) return nix(a, 409);
-    if (R.gemeldet(d)) anAlle(); // ein bloßes Lebenszeichen muss niemand erfahren
+    if (!d || !k.steuert || !gleich(d.marke, k.steuert.marke)) return nix(a, 409);
+    if (k.R.gemeldet(d)) anAlle(); // ein bloßes Lebenszeichen muss niemand erfahren
     a.writeHead(204, KOPF);
     return a.end();
   }
@@ -638,6 +702,15 @@ async function einblendungsweg(q, a, u, such) {
 // Wichtig: Das Empfangen kann dauern. Wer währenddessen gesperrt wird oder dessen Passwort sich ändert, darf danach nichts mehr. Darum immer erst
 // ganz empfangen und dann mit wer(q) frisch nachsehen, wer da fragt
 let laedtHoch = false;
+// Befehle gehen in den Bereich, den das Dashboard gerade zeigt. Fehlt der eigene, lieber gar nichts tun, als versehentlich den des Streamers zu ändern
+const bereich = (obs, p) => {
+  if (obs !== 'mein') return HAUPT;
+  const k = meinKern(p);
+  if (!k) throw 'Deinen eigenen Bereich gibt es nicht (mehr). Lade die Seite neu.';
+  return k;
+};
+// Diese Befehle gibt es nur einmal, egal welcher Bereich gerade offen ist
+const EINMAL = ['zugriff', 'ueberall', 'deckweg', 'pwaus', 'kicode', 'api', 'meinobs', 'neuelinks'];
 async function posten(q, a, u, such, ich) {
   if (q.headers.origin !== BASIS) return nix(a, 403);
   if (u === '/passwort') {
@@ -718,7 +791,9 @@ async function posten(q, a, u, such, ich) {
     }
     if (!istChef((ich = wer(q)))) return json(a, 403, { fehler: 'Das dürfen nur Chefs.' });
     try {
-      const d = String(such.get('datei') || 'szene'),
+      const { R } = bereich(such.get('obs'), ich),
+        { notiere } = R,
+        d = String(such.get('datei') || 'szene'),
         teile = [[d, b]];
       let id = such.get('bar');
       if (id) {
@@ -748,16 +823,24 @@ async function posten(q, a, u, such, ich) {
     }
     if (!darfRein((ich = wer(q)))) return json(a, 403, { fehler: 'Kein Zugriff.' });
     // Kennungen sind immer Text. Listen oder Objekte würden an Vergleichen wie „ist das Toffel?“ vorbeirutschen
-    for (const n of ['was', 'id', 'tat', 'ansicht', 'teil', 'ort', 'ordner'])
+    for (const n of ['was', 'id', 'tat', 'ansicht', 'teil', 'ort', 'ordner', 'obs'])
       if (n in d && typeof d[n] !== 'string') return json(a, 400, { fehler: 'Das habe ich nicht verstanden.' });
-    const w = Object.hasOwn(TUN, d.was) && TUN[d.was],
-      p = { ...ich, chef: istChef(ich) };
+    const p = { ...ich, chef: istChef(ich) };
+    let k;
+    try {
+      k = bereich(d.obs, p);
+    } catch (e) {
+      return json(a, 409, { fehler: String(e) });
+    }
+    const wo = EINMAL.includes(d.was) ? TUN : k.R.TUN,
+      w = Object.hasOwn(wo, d.was) && wo[d.was],
+      eigeneLinks = d.was === 'neuelinks' && k.uid === p.id;
     if (!w) return json(a, 400, { fehler: 'Das kenne ich nicht.' });
-    if (w.besitzer && p.id !== BESITZER) return json(a, 403, { fehler: 'Das darf nur Toffel.' });
+    if (w.besitzer && !eigeneLinks && p.id !== BESITZER) return json(a, 403, { fehler: 'Das darf nur Toffel.' });
     if (w.chef && !p.chef) return json(a, 403, { fehler: 'Das dürfen nur Chefs.' });
     try {
-      const n = w.f(d, p);
-      notiere(ich.imProtokoll, n.sagt || n);
+      const n = w.f(d, p, k);
+      (EINMAL.includes(d.was) ? R : k.R).notiere(ich.imProtokoll, (n.sagt || n) + (eigeneLinks ? ' (eigener Bereich)' : ''));
       anAlle();
       return json(a, 200, n.antwort || { ok: true });
     } catch (e) {
@@ -895,7 +978,7 @@ async function antworte(q, a) {
   if (!lesen) return nix(a, 405);
   if (u === '/strom') {
     if (!darfRein(ich)) return nix(a, 403);
-    const d = { a, uid: ich.id, h: ich.h },
+    const d = { a, uid: ich.id, h: ich.h, mein: such.get('obs') === 'mein' },
       meine = [...dash].filter((x) => x.uid === ich.id);
     if (meine.length >= 10) meine[0].a.end();
     return strom(
@@ -932,7 +1015,7 @@ async function antworte(q, a) {
   return html(
     a,
     200,
-    kopf('Toffels Regie', 'dashboard') + `<body><div id="app"></div>${js('chatbild', 'dashboard', 'kulissen', 'bauen', 'alarm', 'hochkant', 'links')}</body></html>`,
+    kopf('Toffels Regie', 'dashboard') + `<body><div id="app"></div>${js('chatbild', 'dashboard', 'kulissen', 'bauen', 'alarm', 'hochkant', 'links', 'bereich')}</body></html>`,
     { 'Content-Security-Policy': CSP("'none'", ' https://player.twitch.tv') },
   );
 }

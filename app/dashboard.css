@@ -955,3 +955,22 @@ h2 .stand {
     grid-template-columns: minmax(0, 420px);
   }
 }
+/* Wessen OBS wird gerade bedient? Muss man auf jeder Seite sofort sehen */
+.bereich {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 20px;
+  background: var(--p);
+  border-bottom: 3px solid var(--r);
+}
+.bereich[hidden] {
+  display: none;
+}
+.bereich.mein {
+  border-color: var(--an);
+}
+.bereich .klein {
+  flex: 1 1 240px;
+}

@@ -274,7 +274,8 @@ function einrichtenSeite() {
   }
   if (gebaut.ein === k) return;
   gebaut.ein = k;
-  kiTeil.hidden = nurToffel.hidden = nurToffelLinks.hidden = nurToffelNeu.hidden = !Z.steuerlink;
+  nurToffel.hidden = nurToffelLinks.hidden = nurToffelNeu.hidden = !Z.steuerlink;
+  kiTeil.hidden = !Z.steuerlink || Z.mein; // der Einmal-Code gilt nur für Toffels Bereich
   for (const v in EL) EL[v].value = Z.obslinks ? Z.obslinks[v] : '';
   const b = Z.bruecke;
   E1.className = 'stand ' + (b.da ? 'erlaubt' : 'wartet');

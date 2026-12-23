@@ -34,7 +34,7 @@ async function tu(was, d = {}) {
     const r = await fetch('/tun', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ was, ...d }),
+        body: JSON.stringify({ was, ...d, ...(Z && Z.mein ? { obs: 'mein' } : {}) }),
       }),
       j = await r.json();
     if (!r.ok) {
@@ -539,9 +539,10 @@ function alles() {
     linksMalen();
   }
   kameraMalen();
+  bereichMalen();
   zusatz();
 }
-const q = new EventSource('/strom');
+const q = new EventSource('/strom' + (localStorage.getItem('bereich') === 'mein' ? '?obs=mein' : ''));
 q.addEventListener('stand', function stand(e) {
   if (document.readyState === 'loading') return addEventListener('DOMContentLoaded', () => stand(e), { once: true });
   const erst = !Z,

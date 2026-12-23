@@ -311,7 +311,7 @@ async function szeneLaden(f, bar) {
   if (!f) return;
   if (f.size > 80 * 1048576) return sage('Die Datei ist zu groß, höchstens 80 MB.');
   const x = new XMLHttpRequest();
-  x.open('POST', '/szene?datei=' + encodeURIComponent(f.name) + (bar ? '&bar=' + bar : ''));
+  x.open('POST', '/szene?datei=' + encodeURIComponent(f.name) + (bar ? '&bar=' + bar : '') + (Z.mein ? '&obs=mein' : ''));
   x.upload.onprogress = (e) => {
     if (e.lengthComputable) meldung.textContent = e.loaded < e.total ? `Lädt hoch … ${Math.round((100 * e.loaded) / e.total)} %` : 'Wird eingebaut …';
   };
