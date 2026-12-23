@@ -138,7 +138,7 @@ function ebene(k, hinten, eltern) {
     f.style.height = (w * 9) / 16 + 'px';
     f.style.transform = `scale(${1920 / w})`;
     if (hinten) n.style.clipPath = 'polygon(0 220px,512px 220px,512px 660px,0 660px)';
-    f.src = `/kulisse/${k.datei}${gr ? '-1440p' : ''}-${hinten ? 'hinten' : 'vorne'}.html?v=2`;
+    f.src = `/kulisse/${k.datei}${gr ? '-1440p' : ''}-${hinten ? 'hinten' : 'vorne'}.html?v=${k.inhalt}`;
   } else {
     f.setAttribute('sandbox', 'allow-scripts');
     f.allow = 'autoplay';

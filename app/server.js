@@ -453,7 +453,8 @@ for (const [ort, l] of [
   }
 const CODE = ['dashboard.css', 'szene.css', ...['dashboard', 'kulissen', 'bauen', 'alarm', 'chatbild', 'szene', 'bruecke', 'fahrt', 'pruef'].map((n) => n + '.js')];
 const STATISCH = { ...Object.fromEntries(CODE.map((n) => [n, [fs.readFileSync(path.join(__dirname, n)), TYP[path.extname(n)]]])), ...MATERIALTEIL };
-const VER = hash(Buffer.concat(Object.values(STATISCH).map(([b]) => b))).slice(0, 8);
+// Auch neue feste Bars sind eine neue Fassung, sonst lädt OBS sie erst beim nächsten Wechsel
+const VER = hash(Buffer.concat([...Object.values(STATISCH).map(([b]) => b), Buffer.from(Object.values(R.FEST).map((k) => k.inhalt).join())])).slice(0, 8);
 const SW = fs.readFileSync(path.join(__dirname, 'sw.js'));
 const js = (...l) => l.map((f) => `<script src="/a/${f}.js?${VER}"></script>`).join('');
 const kopf = (t, css) =>

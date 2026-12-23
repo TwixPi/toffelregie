@@ -119,7 +119,13 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
   if (fs.existsSync(path.join(BARS, 'feste.json')))
     for (const [id, k] of Object.entries(JSON.parse(fs.readFileSync(path.join(BARS, 'feste.json'), 'utf8')))) {
       if (!/^[a-z]{2,30}$/.test(id) || !/^[a-z0-9]+$/.test(k.datei)) throw Error('feste.json: „' + id + '“ passt nicht');
-      FEST[id] = { name: text(k.name, 40), datei: k.datei, alerts: k.alerts };
+      // „inhalt“ hängt an der Adresse der Bar: Ändert sich die Datei, zeigt OBS nie mehr die alte aus seinem Zwischenspeicher
+      const h = c.createHash('sha256');
+      for (const e of ['vorne', 'hinten', '1440p-vorne', '1440p-hinten']) {
+        const f = path.join(BARS, `${k.datei}-${e}.html`);
+        if (fs.existsSync(f)) h.update(fs.readFileSync(f));
+      }
+      FEST[id] = { name: text(k.name, 40), datei: k.datei, alerts: k.alerts, inhalt: h.digest('hex').slice(0, 8) };
     }
   const eigen = (id) => (Object.hasOwn(Z.kulissen, id) ? Z.kulissen[id] : null),
     box = (ort) => (Object.hasOwn(Z.boxen, ort) ? Z.boxen[ort] : {}),
