@@ -129,7 +129,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
       // Hochkant (Beta): Plätze auf 1080 x 1920. Ohne die beiden Dateien gibt es keine Vorschau
       if (k.hoch && ['vorne', 'hinten'].every((e) => fs.existsSync(path.join(BARS, `${k.datei}-hoch-${e}.html`)))) {
         const p = ({ x, y, b, h }) => ({ x: Number(x), y: Number(y), b: Number(b), h: Number(h) });
-        FEST[id].hoch = { bildschirm: p(k.hoch.bildschirm), avatar: p(k.hoch.avatar) };
+        FEST[id].hoch = { bildschirm: p(k.hoch.bildschirm), avatar: p(k.hoch.avatar), alerts: p(k.hoch.alerts) };
       }
     }
   const eigen = (id) => (Object.hasOwn(Z.kulissen, id) ? Z.kulissen[id] : null),
@@ -241,8 +241,30 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     return { id: 'avatar', x: 959 - (v.x + v.b / 2 - a.x) * g, y: 706 - (theke - a.y) * g, b: a.b * g, ...bezug(id), ziel: a };
   };
 
+  // ---------- Hochkant (Beta), alles auf 1080 x 1920. Hat die laufende Bar kein Hochkant-Bild, steht dort die erste, die eins hat
+  const hochbar = () => {
+    const id = [Z.kulisse, ...Object.keys(FEST)].find((x) => barvoll(x)?.hoch);
+    return id ? barvoll(id) : null;
+  };
+  // Der Avatar steht gegenüber seinem vorgesehenen Platz genauso verschoben wie in der breiten Bar
+  function hochplan() {
+    const k = hochbar();
+    if (!k) return [];
+    const { bildschirm: s, avatar: h, alerts: z } = k.hoch,
+      l = [];
+    if (Z.frei.spiel) l.push({ id: 'spiel', ...s });
+    if (Z.frei.avatar && (mass() || box(k.id).avatar)) {
+      const a = kiste(k.id).avatar,
+        v = vorgabe(k.id),
+        g = h.b / v.b;
+      l.push({ id: 'avatar', x: h.x + (a.x - v.x) * g, y: h.y + (a.y - v.y) * g, b: a.b * g, ...bezug(k.id), unten: s.y - 6 });
+    }
+    for (const a of Z.frei.alerts) if (a.m) l.push({ id: a.id, ...einpassen(z, a) });
+    return l;
+  }
+
   // ---------- Meldungen aus OBS (nur von der Datei auf Toffels PC)
-  const B = { da: false, zeit: 0, art: '', quellen: [], lage: '', datei: 0 };
+  const B = { da: false, zeit: 0, art: '', quellen: [], lage: '', datei: 0, hoch: false };
   // Liefert, ob sich etwas geändert hat
   function gemeldet(d) {
     if (!d || typeof d !== 'object') return false;
@@ -255,6 +277,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     B.datei = zahl(d.datei, 0, 1e6, 0);
     B.lage = ['da', 'weg', 'passwort', 'ohne', 'leinwand'].includes(d.lage) ? d.lage : 'weg';
     B.da = B.lage === 'da';
+    B.hoch = B.da && d.hoch === true;
     if (d.frei && typeof d.frei === 'object') freigabe(d.frei);
     const ids = ['avatar', 'spiel', ...Z.frei.alerts.map((a) => a.id)];
     B.quellen = (Array.isArray(d.quellen) ? d.quellen : [])
@@ -801,13 +824,14 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     return {
       ...fuerAlle,
       kulisse: kulisse(),
+      hochbar: hochbar(),
       jetzt: Date.now(),
       ansichten: t ? { ...a, bar: { ...a.bar, chat: { ...a.bar.chat, ...t } } } : a,
       masse: MASSE,
       aussehen: Z.aussehen,
       timer: Z.timer,
       // Plätze für Toffels Quellen gehen nur an die Datei auf seinem PC
-      ...(steuert ? { korb: korb(), umbau: stellplan(Z.kulisse) } : {}),
+      ...(steuert ? { korb: korb(), umbau: stellplan(Z.kulisse), hochplan: hochplan() } : {}),
     };
   };
   // Zusätzlich fürs Dashboard: erst alles, was Helfer sehen dürfen, dann das für Chefs
@@ -821,7 +845,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
       archiv: Z.archiv.includes(id),
       gesperrt: gesperrt(id),
     })),
-    bruecke: { da: B.da, lage: B.lage, art: B.art, alteDatei: B.datei > 0 && B.datei < DATEIFASSUNG },
+    bruecke: { da: B.da, lage: B.lage, art: B.art, hoch: B.hoch, alteDatei: B.datei > 0 && B.datei < DATEIFASSUNG },
     ...(chef
       ? {
           frei: {

@@ -10,7 +10,7 @@ const PLAN = { rein: 500, raus: 380, mit: 640 },
     return `M${a + x} ${b + y}H${c + x}L${d + x} ${e + y}V${f + y}H${g + x}V${h + y}Z`;
   },
   AUFZUG = A === 'aufzug',
-  funk = !VOR && window.BroadcastChannel ? new BroadcastChannel('fahrt') : null;
+  funk = !VOR && !HOCHK && window.BroadcastChannel ? new BroadcastChannel('fahrt') : null;
 if ((AUFZUG || BAR) && !VOR) {
   document.fonts.load('700 60px Schmal').catch(() => {});
   vorhang.bilder = ['schacht', 'traeger', 'foerderkorb'].map((n) => {

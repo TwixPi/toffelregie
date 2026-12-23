@@ -18,7 +18,7 @@ T0=dict(positionX=0.,positionY=0.,scaleX=1.,scaleY=1.,rotation=0.,alignment=5,bo
 class Obs:
     """Kleiner Nachbau: Szenen, Gruppen, Quellen, Reihenfolge. Merkt sich jeden Aufruf"""
     def __init__(s,szenen,b=1920,h=1080,groesse=None,auth=True):
-        s.nr=0;s.S={};s.gruppen=set();s.inputs={};s.daten={};s.rufe=[];s.b,s.h=b,h;s.programm=list(szenen)[0];s.auth=auth;s.falsch=False;s.groesse=groesse or {};s.leitungen=[]
+        s.nr=0;s.S={};s.gruppen=set();s.inputs={};s.daten={};s.rufe=[];s.b,s.h=b,h;s.programm=list(szenen)[0];s.auth=auth;s.falsch=False;s.groesse=groesse or {};s.leitungen=[];s.hoch=False
         for n,l in szenen.items():s.S[n]=[];[s.rein(n,x) for x in l]
     def rein(s,szene,x):
         if isinstance(x,tuple):
@@ -30,16 +30,19 @@ class Obs:
     def find(s,szene,name):return next((i for i in s.S[szene] if i['sourceName']==name),None)
     def folge(s,szene):return [i['sourceName'] for i in s.S[szene]]
     def ruf(s,a,d):
-        s.rufe.append(a);z=d.get('sceneName');I=lambda:next(i for i in s.S[z] if i['sceneItemId']==d['sceneItemId'])
+        s.rufe.append(a);z=('H|' if d.get('canvasUuid') else '')+(d.get('sceneName') or '');assert d.get('canvasUuid') in(None,'H');I=lambda:next(i for i in s.S[z] if i['sceneItemId']==d['sceneItemId'])
         if a=='GetVideoSettings':return dict(baseWidth=s.b,baseHeight=s.h)
-        if a=='GetSceneList':return dict(currentProgramSceneName=s.programm,scenes=[dict(sceneName=n) for n in s.S if n not in s.gruppen])
+        if a=='GetCanvasList' and s.hoch:return dict(canvases=[dict(canvasName='Main',canvasUuid='M',canvasFlags=dict(MAIN=True),canvasVideoSettings=dict(baseWidth=s.b,baseHeight=s.h)),dict(canvasName='Aitum Vertical',canvasUuid='H',canvasFlags=dict(MAIN=False),canvasVideoSettings=dict(baseWidth=1080,baseHeight=1920))])
+        if a=='GetSceneList' and d.get('canvasUuid'):return dict(currentProgramSceneName=None,scenes=[dict(sceneName=n[2:]) for n in s.S if n[:2]=='H|'])
+        if a=='GetSceneList':return dict(currentProgramSceneName=s.programm,scenes=[dict(sceneName=n) for n in s.S if n not in s.gruppen and n[:2]!='H|'])
         if a=='GetCurrentProgramScene':return dict(currentProgramSceneName=s.programm)
-        if a in('GetSceneItemList','GetGroupSceneItemList'):return dict(sceneItems=[dict(sceneItemId=i['sceneItemId'],sourceName=i['sourceName'],sceneItemEnabled=i['sceneItemEnabled'],sceneItemIndex=k,isGroup=i['sourceName'] in s.gruppen,sceneItemTransform=s.tr(i)) for k,i in enumerate(s.S[z])])
+        if a in('GetSceneItemList','GetGroupSceneItemList'):return dict(sceneItems=[dict(sceneItemId=i['sceneItemId'],sourceName=i['sourceName'],sourceUuid='u-'+i['sourceName'],sceneItemEnabled=i['sceneItemEnabled'],sceneItemIndex=k,isGroup=i['sourceName'] in s.gruppen,sceneItemTransform=s.tr(i)) for k,i in enumerate(s.S[z])])
         if a=='GetSceneItemTransform':return dict(sceneItemTransform=s.tr(I()))
         if a=='SetSceneItemTransform':I()['t'].update({k:v for k,v in d['sceneItemTransform'].items() if k in T0});return {}
         if a=='SetSceneItemEnabled':I()['sceneItemEnabled']=d['sceneItemEnabled'];return {}
         if a=='SetSceneItemIndex':
             i=I();s.S[z].remove(i);s.S[z].insert(d['sceneItemIndex'],i);return {}
+        if a=='CreateSceneItem' and d.get('sourceUuid'):assert z[:2]=='H|' and d['sourceUuid'][2:] in s.inputs;return dict(sceneItemId=s.rein(z,d['sourceUuid'][2:]))
         if a=='CreateSceneItem':return dict(sceneItemId=s.rein(z,d['sourceName'])) if d['sourceName'] in s.inputs else 1/0
         if a=='RemoveSceneItem':   # wie OBS: Eine Quelle, die in keiner Szene mehr liegt, verschwindet ganz
             i=I();s.S[z].remove(i);n=i['sourceName']
@@ -129,9 +132,23 @@ def laufen(c):
     for art,o in(('ohne',welt(auth=False)),('passwort',welt())):
         o.falsch=art=='passwort';g=seite(c,o,URL+'#aufzug='+'z'*32+'.'+'s'*32);g.wait_for_timeout(900);g.frames[1].evaluate('B({tat:"bereit"})');warte(g,lambda:len(g.frames)>1 and f'"{art}"' in json.dumps(g.frames[1].evaluate('window.P||[]')));ok(f'meldet den echten Grund: {art}',f'"{art}"' in json.dumps(g.frames[1].evaluate('window.P||[]')));g.close()
     g=seite(c,welt(),URL+'#bar='+'z'*32);g.wait_for_timeout(500);ok('die drei anderen Quellen reden gar nicht mit OBS',g.evaluate('o')is None);g.close()
+def hochkant(c):
+    """Zweite Leinwand (Beta): einbauen, stellen, und nichts anderes anfassen"""
+    o=welt();g=seite(c,o);verbinde(g);ok('altes OBS: erklärt, was fehlt, und bietet keinen Knopf an','Aitum Vertical' in g.inner_text('body') and g.locator('button:text-is("Hochkant einbauen")').is_hidden());baue(g);ok('altes OBS: der normale Einbau klappt wie immer',o.folge('Bar')[:4]==RICHTIG[:4]);g.close()
+    o=welt(groesse={'Cam':(1280,720)});o.hoch=True;o.S['H|Hoch']=[];o.S['H|Andere']=[];o.rein('H|Hoch','Uhr');g=seite(c,o);verbinde(g);ok('erst die normale Bar, dann Hochkant',g.locator('#hszene').is_hidden() and 'zuerst oben' in g.inner_text('body'))
+    baue(g,alerts=['Alert']);vorher=copy.deepcopy({k:v for k,v in o.S.items() if k!='H|Hoch'});warte(g,lambda:g.locator('#hszene').is_visible());g.select_option('#hszene',label='Hoch');k=lambda:(g.click('button:text-matches("^Hochkant (neu )?einbauen$")'),g.wait_for_timeout(150),warte(g,lambda:re.search('ist eingebaut|geklappt',st(g)),12),st(g))[-1]
+    S=['Game','Regie Hochkant Hinten','Cam','Regie Hochkant','Alert','Uhr'];m=k();ok('Hochkant: richtige Reihenfolge, fremde Quelle bleibt',m.startswith('Hochkant ist eingebaut') and o.folge('H|Hoch')==S,(m,o.folge('H|Hoch')));ok('normale Szenen bleiben, wie sie waren',{a:b for a,b in o.S.items() if a!='H|Hoch'}==vorher)
+    u=o.inputs['Regie Hochkant'];ok('Hochkant-Quellen ohne Steuerschlüssel und ohne OBS-Zugriff',u['width']==1080 and u['height']==1920 and u['webpage_control_level']==0 and 's'*32 not in u['url'] and 'pw=' not in u['url'],u);m=k();ok('zweimal einbauen ändert nichts',o.folge('H|Hoch')==S,o.folge('H|Hoch'))
+    g.close()
+    z='#aufzug='+'z'*32+'.'+'s'*32;o.daten['toffels_regie']['avatar'].update(m=[.4,.1,.2,.8],r=.5625,s=[0,0,1,.5625]);aid=o.daten['toffels_regie']['alerts'][0]['id'];g=seite(c,o,URL+z);warte(g,lambda:len(g.frames)>1 and g.frames[1].evaluate('(window.P||[]).some(p=>p.lage&&p.lage.hoch)'));ok('meldet, dass Hochkant eingebaut ist',g.frames[1].evaluate('(window.P||[]).some(p=>p.lage&&p.lage.hoch===true)'))
+    B=[{'id':'spiel','x':40,'y':718,'b':1000,'h':562},{'id':'avatar','x':-200,'y':300,'b':1000,'s':[0,0,1,.5625],'unten':712},{'id':aid,'x':500,'y':130,'b':480},{'id':'Uhr','x':1,'y':1,'b':9}];breit=copy.deepcopy(o.S['Bar']);uhr=copy.deepcopy(o.find('H|Hoch','Uhr'));g.frames[1].evaluate('d=>B(d)',{'tat':'stell','ort':'hoch','boxen':B});g.wait_for_timeout(400)
+    q,a,l=[o.find('H|Hoch',n)['t'] for n in('Game','Cam','Alert')];ok('Spielbild sitzt im Bildschirm',(q['positionX'],q['positionY'],q['boundsWidth'],q['boundsHeight'],q['boundsType'])==(40,718,1000,562,'OBS_BOUNDS_SCALE_INNER'),q);unten=a['positionY']+(720-a['cropTop']-a['cropBottom'])*a['scaleY'];ok('Avatar hört über dem Spiel auf',a['positionX']==-200 and abs(a['scaleX']-1000/1280)<.001 and 709<=unten<=713,(a,unten));ok('Alert sitzt',abs(l['scaleX']-.25)<.001 and l['positionX']==500,l)
+    ok('Hochkant verschiebt weder die Bar-Szene noch fremde Quellen',o.S['Bar']==breit and o.find('H|Hoch','Uhr')==uhr)
+    r=g.evaluate("(async()=>{const r=[];for(const [a,d] of [['CreateSceneItem',{canvasUuid:'H',sceneName:'Hoch',sourceUuid:'u-Bild'}],['CreateSceneItem',{canvasUuid:'H',sceneName:'Hoch',sourceUuid:'u-Cam'}],['RemoveSceneItem',{canvasUuid:'H',sceneName:'Hoch',sceneItemId:%d}],['SetSceneItemTransform',{canvasUuid:'H',sceneName:'Hoch',sceneItemId:%d,sceneItemTransform:{}}],['CreateScene',{canvasUuid:'H',sceneName:'x'}],['CallVendorRequest',{}]])r.push(await o.frag(a,d).then(()=>'DURCH',()=>'nein'));return r})()"%(uhr['sceneItemId'],uhr['sceneItemId']));ok('im Betrieb: nichts anlegen, nichts Fremdes anfassen',r==['nein']*6,r);g.close()
+    g=seite(c,o);verbinde(g);r=g.evaluate("o.frag('CreateSceneItem',{canvasUuid:'H',sceneName:'Hoch',sourceUuid:'u-Bild'}).then(()=>'DURCH',()=>'nein')");ok('beim Einrichten: nur freigegebene Quellen',r=='nein',r);g.click('button:text-is("Aus OBS entfernen")');warte(g,lambda:'sind weg' in st(g));ok('Entfernen nimmt auch Hochkant heraus',not [n for n in o.inputs if n.startswith('Regie')] and o.folge('H|Hoch')==['Game','Cam','Alert','Uhr'],o.folge('H|Hoch'));ok('keine Fehler in der Seite',not g.fehler,g.fehler);g.close()
 with sync_playwright() as p:
     b=p.chromium.launch(channel='msedge',headless=True)
-    for f in [einrichten,gruppen,meldungen,laufen] if len(sys.argv)<2 else [globals()[sys.argv[1]]]:
+    for f in [einrichten,gruppen,meldungen,laufen,hochkant] if len(sys.argv)<2 else [globals()[sys.argv[1]]]:
         c=b.new_context(viewport={'width':900,'height':900});f(c);c.close()
     b.close()
 print(gut,'gut,',bad,'schlecht');sys.exit(bool(bad))

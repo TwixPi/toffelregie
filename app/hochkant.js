@@ -1,10 +1,11 @@
-// Beta: Wie sähe die Bar hochkant (9:16) auf dem Handy aus? Reine Vorschau, in OBS kommt davon noch nichts an.
+// Beta: Wie sieht die Bar hochkant (9:16) auf dem Handy aus? Vorschau und Anleitung. Eingebaut wird sie mit der Datei für OBS
 // Hochkant-Bilder hat eine Bar nur, wenn in feste.json „hoch“ steht und die Dateien …-hoch-vorne.html und …-hoch-hinten.html daliegen
 const hochBars = () => Object.entries(Z.barvoll || {}).filter(([, k]) => k.hoch);
 const HOCH = { id: '', zeichen: '', twitch: true, zone: false };
 const hBuehne = $('div', { class: 'hbuehne' }),
   hHandy = $('div', { class: 'handy', role: 'img', 'aria-label': 'Hochkant-Vorschau im Handy' }, hBuehne),
   hWahl = $('div', { class: 'wahl' }),
+  hLage = $('p', { class: 'klein' }),
   hSchalter = $('div', { class: 'wahl hschalter' });
 const hPlatz = (e, x, y, b, h) => {
   e.style.cssText = `left:${x}px;top:${y}px;width:${b}px;height:${h}px`;
@@ -64,6 +65,7 @@ function hochkant() {
     b.setAttribute('aria-pressed', an);
     return b;
   };
+  hLage.textContent = Z.bruecke.hoch ? 'In OBS eingebaut und verbunden.' : 'In OBS noch nicht eingebaut.';
   hWahl.hidden = l.length < 2;
   hWahl.replaceChildren(...l.map(([id, b]) => um(b.name, id === HOCH.id, () => (HOCH.id = id))));
   hSchalter.replaceChildren(
@@ -81,17 +83,27 @@ S.hoch.append(
       'section',
       null,
       $('h2', { text: 'Hochkant (Beta)' }),
-      $('p', { text: 'So sähe der Stream aus, wenn jemand das Handy aufrecht hält. Am PC und Fernseher bleibt alles wie jetzt.' }),
-      $('p', { class: 'klein', text: 'Das ist nur eine Vorschau. In OBS ändert sich dadurch nichts.' }),
+      $('p', { text: 'So sieht der Stream aus, wenn jemand das Handy aufrecht hält. Am PC und Fernseher bleibt alles wie jetzt.' }),
+      hLage,
       hWahl,
       hSchalter,
     ),
     $(
       'section',
       null,
-      $('h2', { text: 'Was später in OBS nötig wäre' }),
-      $('p', { text: 'OBS ab Version 32, die kostenlose Erweiterung „Aitum Vertical“ und in den Stream-Einstellungen „Enhanced Broadcasting“. Dazu mindestens 12,5 Mbit/s Upload.' }),
-      $('p', { class: 'klein', text: 'Den Chat legt Twitch selbst über das Bild, darum hat die Hochkant-Bar keine Chat-Tafel.' }),
+      $('h2', { text: 'So kommt sie in OBS' }),
+      $(
+        'ol',
+        { class: 'hschritte' },
+        ...[
+          'OBS ab Version 32 nehmen und die kostenlose Erweiterung „Aitum Vertical“ installieren.',
+          'Unter „Einrichten“ die Datei für OBS neu herunterladen und mit Doppelklick öffnen.',
+          'Verbinden und unten bei „Hochkant (Beta)“ auf „Hochkant einbauen“ drücken.',
+          'In OBS unter Einstellungen → Stream „Enhanced Broadcasting“ anhaken und als zusätzliche Leinwand „Aitum Vertical“ wählen.',
+        ].map((x) => $('li', { text: x })),
+      ),
+      $('p', { class: 'klein', text: 'Twitch nennt dafür mindestens 12,5 Mbit/s Upload. Den Chat legt Twitch selbst über das Bild, darum hat die Hochkant-Bar keine Chat-Tafel.' }),
+      $('p', { class: 'klein', text: 'Hat eine Bar noch kein Hochkant-Bild, zeigt OBS dort solange die Weihnachtsbar.' }),
     ),
   ),
 );

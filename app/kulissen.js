@@ -149,7 +149,7 @@ S.obs.append(
     E4,
     $('p', {
       class: 'ab',
-      text: 'Eine einzige Datei auf dem Streaming-PC. Sie legt in OBS vier Quellen an und verschiebt nur, was du dort freigibst: Avatar, Spielbild, Alerts. Dein OBS-Passwort bleibt auf deinem PC, im Speicher von OBS. Diese Webseite fragt nie danach.',
+      text: 'Eine einzige Datei auf dem Streaming-PC. Sie legt in OBS vier Quellen an (mit Hochkant sechs) und verschiebt nur, was du dort freigibst: Avatar, Spielbild, Alerts. Dein OBS-Passwort bleibt auf deinem PC, im Speicher von OBS. Diese Webseite fragt nie danach.',
     }),
     schritte(
       'Datei herunterladen und aus „Downloads“ in deine Dokumente verschieben. Dort muss sie liegen bleiben.',

@@ -38,6 +38,7 @@ if (window.parent !== window && document.body.dataset.ansicht === 'aufzug') {
       lage = d.lage;
       da = lage.lage === 'da';
       if (lage.art !== alt && window.szeneJetzt) window.szeneJetzt(lage.art);
+      hochStell();
       melde();
     }
   });
@@ -56,6 +57,21 @@ if (window.parent !== window && document.body.dataset.ansicht === 'aufzug') {
     } finally {
       await frage_('vorzeichnen', { an: false });
     }
+  };
+  // Hochkant (Beta): Plätze auf der zweiten Leinwand. Nur schicken, wenn sich etwas ändert, sonst ließe sich dort nichts von Hand schieben
+  let hochplan = [],
+    hochweg = '';
+  function hochStell() {
+    if (!da || !lage.hoch) return void (hochweg = '');
+    const j = JSON.stringify(hochplan);
+    if (!steuere || j === hochweg) return;
+    hochweg = j;
+    bitte('stell', { ort: 'hoch', boxen: hochplan });
+  }
+  window.brueckeHoch = (l) => {
+    if (!Array.isArray(l)) return;
+    hochplan = l;
+    hochStell();
   };
   // Befehle vom Server: Es gibt nur einen einzigen, „stell diese freigegebenen Quellen dorthin“
   window.brueckeRolle = (d) => {

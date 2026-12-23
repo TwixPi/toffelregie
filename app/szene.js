@@ -1,5 +1,5 @@
 // Einblendungen für OBS. Bekommt alles vom Server; in der Dashboard-Vorschau vom umgebenden Fenster.
-const A = document.body.dataset.ansicht, // bar, spiel, hinten oder aufzug
+const A = document.body.dataset.ansicht, // bar, spiel, hinten, aufzug, hoch oder hochhinten
   VOR = !!document.body.dataset.vorschau,
   BAR = A === 'bar',
   B = document.getElementById('b');
@@ -21,9 +21,10 @@ let S = 1,
 const T = {};
 let halte = '';
 const HINTEN = A === 'hinten',
+  HOCHK = A.startsWith('hoch'), // Hochkant (Beta): 1080 x 1920, ohne Chat, Timer und Aufzug
   kasten = el('div', 'stueck');
 function passe() {
-  S = Math.min(innerWidth / 1920, innerHeight / 1080) || 1;
+  S = (HOCHK ? innerWidth / 1080 : Math.min(innerWidth / 1920, innerHeight / 1080)) || 1;
   B.style.transform = `scale(${S})`;
 }
 addEventListener('resize', passe);
@@ -130,7 +131,12 @@ function ebene(k, hinten, eltern) {
     f = document.createElement('iframe');
   f.className = 'kulisse';
   n.append(f);
-  if (k.datei) {
+  if (HOCHK) {
+    f.setAttribute('sandbox', 'allow-scripts');
+    f.style.width = '1080px';
+    f.style.height = '1920px';
+    f.src = `/kulisse/${k.datei}-hoch-${A === 'hoch' ? 'vorne' : 'hinten'}.html?v=${k.inhalt}`;
+  } else if (k.datei) {
     const gr = !VOR && innerWidth > 1921,
       w = gr ? 2560 : 1920;
     f.setAttribute('sandbox', 'allow-scripts');
@@ -224,7 +230,8 @@ function stand(s) {
   if (fassung && s.fassung !== fassung) return neueFassung(s);
   fassung = s.fassung;
   merkeStand(s);
-  if (A === 'spiel') return anwenden(s);
+  if (A === 'aufzug' && window.brueckeHoch) window.brueckeHoch(s.hochplan);
+  if (A === 'spiel' || HOCHK) return anwenden(s);
   const z = zeichen(s.kulisse);
   if (A !== 'aufzug') {
     if (!Z || z === kzeichen) {
@@ -239,7 +246,7 @@ function stand(s) {
 }
 // Neue Fassung: Ist die Quelle gerade nicht zu sehen, sofort neu laden. Sonst fährt der Aufzug davor
 function neueFassung(s) {
-  if (!aktiv || A === 'spiel' || (!s.aufzug && !BAR)) return location.reload();
+  if (!aktiv || A === 'spiel' || HOCHK || (!s.aufzug && !BAR)) return location.reload();
   if (meister() && AUFZUG) {
     fassung = s.fassung;
     jetzt = s;
@@ -264,6 +271,7 @@ if (!VOR)
   }, 3500);
 function anwenden(s) {
   Z = s;
+  if (HOCHK) return bar(s.hochbar);
   if (A !== 'spiel') bar(s.kulisse);
   if (HINTEN || A === 'aufzug') return;
   const V = s.ansichten[A];
@@ -292,9 +300,9 @@ const EIN = {
   stand,
   rolle: (d) => window.brueckeRolle && window.brueckeRolle(d),
   obs: (d) => window.brueckeTu && window.brueckeTu(d),
-  chat: (m) => HINTEN || A === 'aufzug' || chatRein(m),
+  chat: (m) => HINTEN || HOCHK || A === 'aufzug' || chatRein(m),
   chatalt: (l) => {
-    if (HINTEN || A === 'aufzug') return;
+    if (HINTEN || HOCHK || A === 'aufzug') return;
     T.chat.replaceChildren();
     l.slice(-15).forEach(chatRein);
   },

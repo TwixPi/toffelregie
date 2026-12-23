@@ -903,6 +903,12 @@ h2 .stand {
   border: 3px solid #fff6;
   color: #ffffffb8;
 }
+.hschritte {
+  margin: 8px 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 6px;
+}
 .hschalter {
   flex-wrap: wrap;
   margin-top: 12px;

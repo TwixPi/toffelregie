@@ -44,8 +44,8 @@
 'use strict';
 const REGIE = 'https://regie.example'; // Trägt der Server beim Herunterladen ein, hier und oben bei frame-src. Sonst ändert er nichts
 const MERKZETTEL = 'toffels_regie'; // Name des Eintrags, unter dem OBS sich deine Freigabe merkt
-const FASSUNG = 2; // zählt hoch, wenn sich diese Datei ändert. Die Webseite sagt dann Bescheid, dass es eine neue gibt
-const UNSERE = { aufzug: 'Regie Aufzug', bar: 'Regie Bar', hinten: 'Regie Hinten', spiel: 'Regie Gameplay' };
+const FASSUNG = 3; // zählt hoch, wenn sich diese Datei ändert. Die Webseite sagt dann Bescheid, dass es eine neue gibt
+const UNSERE = { aufzug: 'Regie Aufzug', bar: 'Regie Bar', hinten: 'Regie Hinten', spiel: 'Regie Gameplay', hoch: 'Regie Hochkant', hochhinten: 'Regie Hochkant Hinten' };
 
 // ---------- Was in OBS erlaubt ist
 const ERLAUBT = {
@@ -54,6 +54,7 @@ const ERLAUBT = {
     'GetVideoSettings', // wie groß die Leinwand ist
     'GetSceneList', 'GetSceneItemList', 'GetGroupSceneItemList', 'GetCurrentProgramScene', // welche Quelle in welcher Szene liegt
     'GetCurrentSceneTransitionCursor', // ob gerade überblendet wird
+    'GetCanvasList', // Hochkant (Beta): ob es eine zweite Leinwand für 9:16 gibt
     'GetSceneItemTransform', 'SetSceneItemTransform', // Platz und Größe, setzen nur bei freigegebenen und eigenen Quellen
     'CreateSceneItem', 'RemoveSceneItem', 'SetSceneItemEnabled', // hinzufügen, wegnehmen, einblenden: nur unsere eigenen Quellen „Regie …“
     'GetPersistentData', // der eigene Merkzettel
@@ -67,13 +68,15 @@ const ERLAUBT = {
     'GetSourceActive', 'GetSourceScreenshot', // Ausmessen auf Knopfdruck. Das Bild bleibt in diesem Fenster, behalten werden ein paar Zahlen
   ],
 };
-const ANZEIGE = /^#(aufzug|bar|hinten|spiel)=([\w-]{20,60}(?:\.[\w-]{20,60})?)(?:&pw=(.*))?$/.exec(location.hash);
+const ANZEIGE = /^#(aufzug|bar|hinten|spiel|hoch|hochhinten)=([\w-]{20,60}(?:\.[\w-]{20,60})?)(?:&pw=(.*))?$/.exec(location.hash);
 const DARF = new Set(ANZEIGE ? ERLAUBT.immer : [...ERLAUBT.immer, ...ERLAUBT.einrichten]);
 // Unsere eigenen Quellen, auch wenn jemand sie in OBS kopiert hat („Regie Bar 2“)
-const eigen = (n) => /^Regie (Aufzug|Bar|Hinten|Gameplay)( \(?\d+\)?)?$/.test(n);
+const eigen = (n) => /^Regie (Aufzug|Bar|Hinten|Gameplay|Hochkant|Hochkant Hinten)( \(?\d+\)?)?$/.test(n);
 // Jedes Element, das wir in OBS gefunden haben: 'eigen', 'frei' (von dir freigegeben) oder 'gruppe' (enthält etwas davon). Alles andere ist tabu
 const BEKANNT = new Map();
-const kenn = (szene, item) => szene + '\n' + item;
+const kenn = (szene, item, lw = '') => szene + '\n' + item + (lw ? '\n' + lw : ''); // lw: Kennung der Hochkant-Leinwand, leer ist die normale
+// Kennungen der freigegebenen Quellen. Nur diese darf der Knopf „Hochkant einbauen“ zusätzlich auf die Hochkant-Leinwand legen
+const FREIE_KENNUNG = new Map();
 
 // ---------- Verbindung zu OBS auf diesem PC (obs-websocket 5)
 class Obs {
@@ -126,9 +129,9 @@ class Obs {
   frag(art, d = {}) {
     // Die Schranke: Was nicht in ERLAUBT steht, verlässt diese Datei nicht. Anlegen, Einblenden und Löschen geht nur bei unseren eigenen Quellen, Verschieben nur bei eigenen und freigegebenen
     if (!DARF.has(art)) return Promise.reject(Error('Nicht erlaubt: ' + art));
-    const was = BEKANNT.get(kenn(d.sceneName, d.sceneItemId));
+    const was = BEKANNT.get(kenn(d.sceneName, d.sceneItemId, d.canvasUuid));
     if (/^(CreateInput|RemoveInput|SetInputSettings)$/.test(art) && !eigen(d.inputName)) return Promise.reject(Error('Fremde Quelle'));
-    if (art === 'CreateSceneItem' && !eigen(d.sourceName)) return Promise.reject(Error('Fremde Quelle'));
+    if (art === 'CreateSceneItem' && !eigen(d.sourceName) && !(!ANZEIGE && d.canvasUuid && !d.sourceName && FREIE_KENNUNG.has(d.sourceUuid))) return Promise.reject(Error('Fremde Quelle'));
     if (/^(RemoveSceneItem|SetSceneItemEnabled)$/.test(art) && was !== 'eigen') return Promise.reject(Error('Fremde Quelle'));
     if (art === 'SetSceneItemTransform' && was !== 'eigen' && was !== 'frei') return Promise.reject(Error('Fremde Quelle'));
     if (art === 'SetSceneItemIndex' && !was) return Promise.reject(Error('Fremde Quelle'));
@@ -233,19 +236,21 @@ const lies = async (q) => {
   const [t, g] = await Promise.all([roh(q.wo, q.item), gruppe(q)]);
   return raus(mitGroesse(t, q.name), g);
 };
-async function inhalt(szene) {
-  const l = [];
-  for (const i of (await o.frag('GetSceneItemList', { sceneName: szene })).sceneItems) {
+async function inhalt(szene, lw) {
+  const l = [], auf = lw ? { canvasUuid: lw } : {};
+  for (const i of (await o.frag('GetSceneItemList', { sceneName: szene, ...auf })).sceneItems) {
     const art = (n) => (eigen(n) ? 'eigen' : K && freie().some(([, name]) => name === n) ? 'frei' : '');
-    const merk = (wo, item, a) => (a ? BEKANNT.set(kenn(wo, item), a) : BEKANNT.delete(kenn(wo, item)));
+    const merk = (wo, item, a) => (a ? BEKANNT.set(kenn(wo, item, lw), a) : BEKANNT.delete(kenn(wo, item, lw)));
+    if (!lw && i.sourceUuid && art(i.sourceName) === 'frei') FREIE_KENNUNG.set(i.sourceUuid, i.sourceName);
     merk(szene, i.sceneItemId, art(i.sourceName));
-    l.push({ name: i.sourceName, wo: szene, item: i.sceneItemId, gruppe: 0, istGruppe: i.isGroup, an: i.sceneItemEnabled, t: i.sceneItemTransform, index: i.sceneItemIndex });
-    if (!i.isGroup) continue;
+    l.push({ name: i.sourceName, wo: szene, item: i.sceneItemId, gruppe: 0, istGruppe: i.isGroup, an: i.sceneItemEnabled, t: i.sceneItemTransform, index: i.sceneItemIndex, kennung: i.sourceUuid });
+    if (!i.isGroup || lw) continue;
     const g = gruppenecke(i.sceneItemTransform);
     for (const j of (await o.frag('GetGroupSceneItemList', { sceneName: i.sourceName }).catch(() => ({ sceneItems: [] }))).sceneItems) {
       merk(i.sourceName, j.sceneItemId, art(j.sourceName));
       if (art(j.sourceName)) BEKANNT.set(kenn(szene, i.sceneItemId), 'gruppe');
-      l.push({ name: j.sourceName, wo: i.sourceName, item: j.sceneItemId, gruppe: i.sceneItemId, t: raus(mitGroesse(j.sceneItemTransform, j.sourceName), g) });
+      if (j.sourceUuid && art(j.sourceName) === 'frei') FREIE_KENNUNG.set(j.sourceUuid, j.sourceName);
+      l.push({ name: j.sourceName, kennung: j.sourceUuid, wo: i.sourceName, item: j.sceneItemId, gruppe: i.sceneItemId, t: raus(mitGroesse(j.sceneItemTransform, j.sourceName), g) });
     }
   }
   return l;
@@ -306,6 +311,28 @@ async function vorbereiten(id, ort) {
   };
 }
 
+// ---------- Hochkant (Beta): zweite Leinwand im Format 9:16, zum Beispiel von „Aitum Vertical“. Alles in 1080 x 1920
+// Ältere OBS-Versionen kennen keine zweite Leinwand, dann ist die Liste leer
+const hochkante = async () => {
+  const l = (await o.frag('GetCanvasList').catch(() => ({}))).canvases || [];
+  return l.map((c) => ({ lw: c.canvasUuid, name: c.canvasName, haupt: !!(c.canvasFlags || {}).MAIN, b: (c.canvasVideoSettings || {}).baseWidth, h: (c.canvasVideoSettings || {}).baseHeight })).filter((c) => !c.haupt && c.b > 0 && Math.abs(c.b / c.h - 9 / 16) < 0.01);
+};
+// Rechnet einen Platz in das um, was OBS braucht. t: die Quelle jetzt, f: wie viel größer die Leinwand ist als 1080 x 1920
+function hochplatz(b, t, f) {
+  const W = t.sourceWidth, H = t.sourceHeight, x = b.x * f, y = b.y * f, fest = { alignment: 5, rotation: 0 };
+  if (b.id === 'spiel') return { ...fest, positionX: x, positionY: y, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: b.b * f, boundsHeight: b.h * f };
+  if (!(W > 0 && H > 0)) return null;
+  const v = gespiegelt(t) ? -1 : 1, n = { ...fest, positionY: y, boundsType: 'OBS_BOUNDS_NONE' };
+  if (b.id !== 'avatar') {
+    const g = (b.b * f) / sichtB(t);
+    return { ...n, positionX: v < 0 ? x + b.b * f : x, scaleX: v * g, scaleY: g };
+  }
+  // Der Avatar behält deinen Zuschnitt. Unten hört er am Rahmen des Bildschirms auf, sonst stünde er vor dem Spiel
+  const s = b.s || [0, 0, 1, H / W], k = b.b / s[2], cl = s[0] * W, cr = W - (s[0] + s[2]) * W, zuviel = b.unten ? Math.max(0, b.y + s[3] * k - b.unten) : 0;
+  const cb = Math.min(H - s[1] * W - 1, H - (s[1] + s[3]) * W + (zuviel / k) * W), r = (z) => Math.max(0, Math.round(z));
+  return { ...n, positionX: v < 0 ? x + b.b * f : x, scaleX: (v * k * f) / W, scaleY: (k * f) / W, cropLeft: r(v < 0 ? cr : cl), cropRight: r(v < 0 ? cl : cr), cropTop: r(s[1] * W), cropBottom: r(cb) };
+}
+
 // ======================================================================================
 // TEIL 1: So läuft die Datei in OBS
 // ======================================================================================
@@ -323,7 +350,7 @@ function anzeigen() {
   let aktiv = true;
   addEventListener('obsSourceActiveChanged', (e) => sag({ aktiv: (aktiv = !!e.detail.active) }));
   f.addEventListener('load', () => sag({ aktiv }));
-  if (ansicht !== 'aufzug') return; // nur eine der vier Quellen spricht mit OBS
+  if (ansicht !== 'aufzug') return; // nur eine unserer Quellen spricht mit OBS
 
   let pw = '';
   try {
@@ -332,6 +359,7 @@ function anzeigen() {
   } catch {}
   let lage = { lage: 'weg' }, voll = 0, laeuft = false, bekannt = new Set();
   const melde = () => sag({ regie: 1, lage: { ...lage, datei: FASSUNG } });
+  let HQ = [], hochda = false; // Hochkant: {id, name, szene, lw, item, f}
   let huellen = new Map(); // Szenen, in denen eine Bar- oder Gameplay-Szene als Quelle steckt
   o = new Obs(pw, async (l) => {
     lage = { lage: l };
@@ -381,14 +409,39 @@ function anzeigen() {
           quellen.push({ id, ort, jetzt: szene === s.currentProgramSceneName, x: Math.round(eck(t)[0] * f), y: Math.round(eck(t)[1] * f), b: Math.round(Math.abs(t.width) * f), h: Math.round(Math.abs(t.height) * f), s: zuschnitt(t) });
         }
       }
+      if (alles || hochda) await hochsuche(alles);
       Q = neu;
       szenen = arten;
       art = artVon(s.currentProgramSceneName);
       const zahlen = ({ m, r, s }) => ({ m, r, s });
-      lage = { lage: 'da', art, quellen: quellen.slice(0, 60), frei: { avatar: K.avatar && zahlen(K.avatar), spiel: !!K.spiel, alerts: K.alerts.map((a) => ({ id: a.id, titel: a.name, px: px[a.id] || 1920, ...zahlen(a) })) } };
+      lage = { lage: 'da', art, hoch: hochda, quellen: quellen.slice(0, 60), frei: { avatar: K.avatar && zahlen(K.avatar), spiel: !!K.spiel, alerts: K.alerts.map((a) => ({ id: a.id, titel: a.name, px: px[a.id] || 1920, ...zahlen(a) })) } };
       melde();
     } catch {}
     laeuft = false;
+  }
+  // Hochkant: In welchen Szenen der zweiten Leinwand liegt unsere Bar, und welche freigegebenen Quellen liegen daneben?
+  let hszenen = [];
+  async function hochsuche(alles) {
+    if (alles) {
+      hszenen = [];
+      for (const c of await hochkante()) for (const { sceneName } of (await o.frag('GetSceneList', { canvasUuid: c.lw })).scenes) hszenen.push({ szene: sceneName, lw: c.lw, f: c.b / 1080 });
+    }
+    const neu = [], da = [];
+    for (const z of hszenen) {
+      const l = await inhalt(z.szene, z.lw).catch(() => []);
+      if (!l.some((i) => i.name === UNSERE.hoch)) continue;
+      da.push(z);
+      for (const [id, name] of freie()) for (const i of l) if (i.name === name) neu.push({ id, name, item: i.item, ...z });
+    }
+    hszenen = da;
+    HQ = neu;
+    hochda = da.length > 0;
+  }
+  async function hochstellen(boxen) {
+    for (const b of boxen) for (const q of HQ) if (q.id === b.id) try {
+      const wo = { sceneName: q.szene, sceneItemId: q.item, canvasUuid: q.lw }, t = mitGroesse((await o.frag('GetSceneItemTransform', wo)).sceneItemTransform, q.name), n = hochplatz(b, t, q.f);
+      if (n) await o.frag('SetSceneItemTransform', { ...wo, sceneItemTransform: n });
+    } catch {}
   }
   // Läuft Bar oder Spiel? Auch, wenn die Szene in einer anderen steckt
   const artVon = (s, tief = 0) => szenen.get(s) || (tief < 4 && (huellen.get(s) || []).map((n) => (n !== s && huellen.has(n) ? artVon(n, tief + 1) : '')).find(Boolean)) || '';
@@ -401,6 +454,8 @@ function anzeigen() {
     const n = { id: b.id, x: zahl(b.x, -20000, 20000), y: zahl(b.y, -20000, 20000), b: zahl(b.b, 4, 20000) };
     if (![n.x, n.y, n.b].every(Number.isFinite)) return null;
     if (b.id === 'avatar' && Array.isArray(b.s) && b.s.length === 4 && b.s.every((v) => Number.isFinite(v) && v >= 0 && v < 10) && b.s[2] > 0.001) n.s = b.s.map(Number);
+    if (b.id === 'spiel') n.h = zahl(b.h, 4, 20000) || (n.b * 9) / 16;
+    if (b.unten) n.unten = zahl(b.unten, 0, 1920) || 0;
     if (b.rand && typeof b.rand === 'object') n.rand = { l: zahl(b.rand.l, 0, 1920) || 0, r: zahl(b.rand.r, 0, 1920) || 0 };
     return n;
   }
@@ -422,6 +477,7 @@ function anzeigen() {
       return !!(await hol(d.id, 'bar'));
     },
     stell: async (d) => {
+      if (d.ort === 'hoch') return hochstellen((Array.isArray(d.boxen) ? d.boxen : []).slice(0, 16).map(sauber).filter(Boolean));
       const ort = d.ort === 'spiel' ? 'spiel' : 'bar';
       for (const b of (Array.isArray(d.boxen) ? d.boxen : []).slice(0, 16).map(sauber).filter(Boolean)) {
         const f = await hol(b.id, ort);
@@ -498,7 +554,9 @@ function einrichten() {
   const feld = (l, e) => neu('div', {}, neu('label', { for: e.id, text: l }), e);
   const zwei = neu('section', { hidden: true }, neu('h2', { text: '2. Was darf die Regie verschieben?' }), neu('p', { class: 'klein', text: 'Nur was du hier auswählst. Alles andere in OBS rührt sie nicht an.' }), feld('Deine Bar-Szene', bar), feld('Deine Gameplay-Szene', spiel), feld('Dein Avatar', avatar), feld('Dein Spielbild', schirm), neu('label', { text: 'Alerts und andere Einblendungen' }), alerts, vermisst, neu('p', { class: 'klein', text: 'Hattest du vorher schon Browserquellen mit Links von der Regie in OBS? Lösch die zuerst, sonst liegen zwei Bars übereinander.' }), ein);
   const drei = neu('section', { hidden: true }, neu('h2', { text: '3. Einmal ausmessen' }), neu('p', { class: 'klein', text: 'Damit Avatar und Alerts in jeder Bar gleich gut sitzen. OBS macht dafür kurz Bilder der Quelle. Sie bleiben in diesem Fenster, gemerkt werden nur ein paar Zahlen: wo im Bild etwas zu sehen ist.' }), messen);
-  const vier = neu('section', { hidden: true }, neu('h2', { text: 'Alles wieder entfernen' }), neu('p', { class: 'klein', text: 'Nimmt die vier Quellen „Regie …“ und den Merkzettel aus OBS. Deine eigenen Quellen bleiben, wo sie sind. Danach kannst du diese Datei löschen.' }), neu('button', { type: 'button', class: 'zwei', text: 'Aus OBS entfernen', onclick: () => confirm('Regie wirklich aus OBS entfernen?') && tun(entfernen) }));
+  const hszene = neu('select', { id: 'hszene' }), hein = neu('button', { type: 'button', text: 'Hochkant einbauen', onclick: () => tun(hocheinbauen) }), hhin = neu('p', { class: 'klein' }), hteil = neu('div', {}, feld('Deine Hochkant-Szene', hszene), hein);
+  const hoch = neu('section', { hidden: true }, neu('h2', { text: 'Hochkant (Beta)' }), neu('p', { class: 'klein', text: 'Für Zuschauer, die Twitch auf dem Handy aufrecht schauen. Freiwillig, dein normales Bild ändert sich dadurch nicht.' }), hhin, hteil);
+  const vier = neu('section', { hidden: true }, neu('h2', { text: 'Alles wieder entfernen' }), neu('p', { class: 'klein', text: 'Nimmt alle Quellen „Regie …“ und den Merkzettel aus OBS. Deine eigenen Quellen bleiben, wo sie sind. Danach kannst du diese Datei löschen.' }), neu('button', { type: 'button', class: 'zwei', text: 'Aus OBS entfernen', onclick: () => confirm('Regie wirklich aus OBS entfernen?') && tun(entfernen) }));
   document.body.append(neu('main', {},
     neu('h1', { text: 'Toffels Regie in OBS einrichten' }),
     FLUECHTIG
@@ -507,7 +565,7 @@ function einrichten() {
     FLUECHTIG ? null : neu('section', {}, neu('h2', { text: '1. Mit deinem OBS verbinden' }),
       feld('OBS-Passwort (in OBS: Werkzeuge → WebSocket-Servereinstellungen → Server aktivieren → Verbindungsinformationen anzeigen)', pw),
       feld('Dein Regie-Link (auf der Webseite unter „Einrichten“, der Knopf „Link für die Datei kopieren“)', link), los, status),
-    zwei, drei, vier));
+    zwei, drei, hoch, vier));
   if (FLUECHTIG) return;
   let schluessel = null, S = {};
 
@@ -530,7 +588,7 @@ function einrichten() {
     if (!m) return sag('Der Regie-Link fehlt oder ist unvollständig. Kopier ihn auf der Webseite noch mal.', 'mies');
     schluessel = null;
     if (o) o.aus();
-    zwei.hidden = drei.hidden = vier.hidden = true;
+    zwei.hidden = drei.hidden = hoch.hidden = vier.hidden = true;
     if (!pw.value.trim()) return sag('Das OBS-Passwort fehlt.', 'mies');
     sag('Prüfe deinen Regie-Link …');
     const gilt = await linkGilt(m[1] + '.' + m[2]);
@@ -541,7 +599,7 @@ function einrichten() {
     o = new Obs(pw.value.trim(), (l) => {
       if (l === 'da') tun(async () => { await laden(); sag('Verbunden mit deinem OBS.', 'gut'); });
       else {
-        zwei.hidden = drei.hidden = vier.hidden = true;
+        zwei.hidden = drei.hidden = hoch.hidden = vier.hidden = true;
         sag({
           passwort: 'Das OBS-Passwort stimmt nicht. Kopier es in OBS noch mal über „Verbindungsinformationen anzeigen“.',
           ohne: 'Dein OBS hat kein WebSocket-Passwort. Schalte es in OBS unter Werkzeuge → WebSocket-Servereinstellungen ein („Authentifizierung aktivieren“), sonst kann jedes Programm auf deinem PC dein OBS steuern.',
@@ -564,6 +622,69 @@ function einrichten() {
     quellen();
     zwei.hidden = vier.hidden = false;
     zeigMessen();
+    await hochladen();
+  }
+  // Hochkant geht erst, wenn die normale Bar eingebaut ist: Von dort kommen die freigegebenen Quellen
+  let HS = [];
+  async function hochladen() {
+    HS = [];
+    for (const c of await hochkante()) for (const { sceneName } of (await o.frag('GetSceneList', { canvasUuid: c.lw })).scenes.reverse()) HS.push({ ...c, szene: sceneName, l: await inhalt(sceneName, c.lw) });
+    const fertig = Object.values(S).some((l) => l.some((i) => i.name === UNSERE.bar)), da = HS.findIndex((h) => h.l.some((i) => i.name === UNSERE.hoch));
+    hszene.replaceChildren(...HS.map((h, i) => neu('option', { value: String(i), text: h.szene })));
+    hszene.value = String(Math.max(0, da));
+    hteil.hidden = !HS.length || !fertig;
+    hein.textContent = da >= 0 ? 'Hochkant neu einbauen' : 'Hochkant einbauen';
+    hhin.textContent = !HS.length
+      ? 'Dafür brauchst du OBS ab Version 32 und die kostenlose Erweiterung „Aitum Vertical“. Ist beides da, öffne diese Seite noch mal.'
+      : !fertig ? 'Bau zuerst oben die normale Bar ein.' : da >= 0 ? 'Ist eingebaut.' : 'Nimm eine leere Szene aus dem Fenster „Aitum Vertical“. Deine Auswahl von oben kommt mit hinein: Avatar, Spielbild und Alerts.';
+    hoch.hidden = false;
+  }
+  async function hocheinbauen() {
+    const h = HS[Number(hszene.value)];
+    if (!h || !schluessel) throw 'Wähle eine Hochkant-Szene.';
+    sag('Baue Hochkant ein …');
+    const wo = { sceneName: h.szene, canvasUuid: h.lw }, hier = location.href.split('#')[0], nochmal = () => inhalt(h.szene, h.lw);
+    const einst = (a) => ({ url: `${hier}#${a}=${schluessel[1]}`, width: h.b, height: h.h, shutdown: false, restart_when_active: false, webpage_control_level: 0 });
+    // Reste aus anderen Hochkant-Szenen und Kopien weg
+    let weg = 0;
+    for (const x of HS) {
+      const schon = new Set();
+      for (const i of await inhalt(x.szene, x.lw)) if (eigen(i.name)) {
+        if (x !== h || schon.has(i.name) || ![UNSERE.hoch, UNSERE.hochhinten].includes(i.name)) weg += !!(await o.frag('RemoveSceneItem', { sceneName: x.szene, canvasUuid: x.lw, sceneItemId: i.item }));
+        else schon.add(i.name);
+      }
+    }
+    if (weg) await warte(600);
+    for (const a of ['hochhinten', 'hoch']) {
+      const n = UNSERE[a], da = (await nochmal()).some((i) => i.name === n);
+      if (da) await o.frag('SetInputSettings', { inputName: n, inputSettings: einst(a), overlay: true });
+      else await o.frag('CreateInput', { ...wo, inputName: n, inputKind: 'browser_source', inputSettings: einst(a), sceneItemEnabled: true });
+    }
+    // Deine freigegebenen Quellen: dieselben wie in der Bar-Szene, kein zweites Mal geöffnet. Zuschnitt und Spiegelung kommen mit
+    const breit = Object.values(S).flat(), folge = [K.spiel && K.spiel.name, UNSERE.hochhinten, K.avatar && K.avatar.name, UNSERE.hoch, ...K.alerts.map((a) => a.name)].filter(Boolean);
+    for (const n of folge) if (!eigen(n) && !(await nochmal()).some((i) => i.name === n)) {
+      const q = breit.find((i) => i.name === n && i.kennung);
+      if (!q) continue;
+      const neues = (await o.frag('CreateSceneItem', { ...wo, sourceUuid: q.kennung, sceneItemEnabled: true })).sceneItemId;
+      await nochmal();
+      const { cropLeft, cropRight, cropTop, cropBottom, scaleX } = q.t;
+      await o.frag('SetSceneItemTransform', { ...wo, sceneItemId: neues, sceneItemTransform: { cropLeft, cropRight, cropTop, cropBottom, scaleX: scaleX < 0 ? -1 : 1, scaleY: 1 } });
+    }
+    // Von unten nach oben. Was sonst noch in der Szene liegt, bleibt darüber
+    let platz = 0;
+    for (const n of folge) {
+      const i = (await nochmal()).find((x) => x.name === n);
+      if (!i) continue;
+      await o.frag('SetSceneItemIndex', { ...wo, sceneItemId: i.item, sceneItemIndex: platz++ });
+      if (eigen(n)) {
+        await o.frag('SetSceneItemTransform', { ...wo, sceneItemId: i.item, sceneItemTransform: { positionX: 0, positionY: 0, scaleX: 1, scaleY: 1, rotation: 0, alignment: 5, boundsType: 'OBS_BOUNDS_NONE', cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 } });
+        await o.frag('SetSceneItemEnabled', { ...wo, sceneItemId: i.item, sceneItemEnabled: true });
+      }
+    }
+    const ist = (await nochmal()).map((i) => i.name).filter((n) => folge.includes(n)), soll = folge.filter((n) => ist.includes(n));
+    if (ist.join('\n') !== soll.join('\n') || !ist.includes(UNSERE.hoch)) throw 'Die Reihenfolge stimmt nicht. Drück noch mal auf „Hochkant einbauen“.';
+    await hochladen();
+    sag('Hochkant ist eingebaut. In ein paar Sekunden stellt die Regie Avatar und Spielbild an ihren Platz.', 'gut');
   }
   function quellen() {
     const l = [...new Set([...(S[bar.value] || []), ...(S[spiel.value] || [])].filter((i) => !i.istGruppe).map((i) => i.name))].filter((n) => !eigen(n) && !S[n]);
@@ -683,10 +804,15 @@ function einrichten() {
         kopien.add(i.name);
         await o.frag('RemoveSceneItem', { sceneName: i.wo, sceneItemId: i.item }).catch(() => {});
       }
+    // Hochkant: nur unsere Bar. Avatar, Spielbild und Alerts bleiben dort liegen, es sind deine Quellen
+    for (const h of HS) {
+      const l = await inhalt(h.szene, h.lw).catch(() => []);
+      for (const i of l) if (eigen(i.name)) await o.frag('RemoveSceneItem', { sceneName: h.szene, canvasUuid: h.lw, sceneItemId: i.item }).catch(() => {});
+    }
     for (const n of kopien) await o.frag('RemoveInput', { inputName: n }).catch(() => {});
     K = leer();
     await o.frag('SetPersistentData', { ...zettel, slotValue: {} });
-    zwei.hidden = drei.hidden = vier.hidden = true;
+    zwei.hidden = drei.hidden = hoch.hidden = vier.hidden = true;
     sag('Alle Quellen, die mit „Regie“ anfangen, und die Freigabe sind weg. Hast du eine umbenannt, lösch sie in OBS selbst. Dein altes Passwort liegt noch im Speicher von OBS: Mach darum in OBS ein neues WebSocket-Passwort. Danach kannst du diese Datei löschen.', 'gut');
   }
 

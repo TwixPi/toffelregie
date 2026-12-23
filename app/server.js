@@ -196,7 +196,7 @@ function fuer(p) {
     ...einblendung(false),
     ...R.dashboard(chef),
     ich: { id: p.id, name: p.name, chef },
-    obs: Object.fromEntries(['bar', 'spiel', 'hinten', 'aufzug'].map((a) => [a, artDa(a)])),
+    obs: Object.fromEntries(['bar', 'spiel', 'hinten', 'aufzug', 'hoch'].map((a) => [a, artDa(a)])),
     chatda: irc.da,
     kanal: KANAL,
     buehne: BUEHNE,
@@ -513,7 +513,7 @@ async function einblendungsweg(q, a, u, such) {
   // Fragt nur, ob ein Regie-Link noch gilt. Die Datei auf Toffels PC prüft damit beim Einrichten, was er eingefügt hat
   if (q.method === 'GET' && u === '/o/pruef')
     return html(a, 200, `<!doctype html><meta charset="utf-8"><script src="/a/pruef.js?${VER}"></script>`, { 'Content-Security-Policy': CSP(null) });
-  if (q.method === 'GET' && (m = /^\/o\/(bar|spiel|hinten|aufzug)$/.exec(u)))
+  if (q.method === 'GET' && (m = /^\/o\/(bar|spiel|hinten|aufzug|hoch|hochhinten)$/.exec(u)))
     return html(a, 200, szene(m[1]), { 'Content-Security-Policy': CSP(null) });
   const [zeig, steuer] = schluesselVon(q).split('.');
   if (!gleich(zeig, Z.schluessel)) {
@@ -524,7 +524,7 @@ async function einblendungsweg(q, a, u, such) {
   if (q.method === 'GET' && u === '/o/gilt') return json(a, darf ? 200 : 401, { gilt: darf });
   if (q.method === 'GET' && u === '/o/strom') {
     const art = such.get('art');
-    if (!['bar', 'spiel', 'hinten', 'aufzug'].includes(art)) return nix(a, 400);
+    if (!['bar', 'spiel', 'hinten', 'aufzug', 'hoch', 'hochhinten'].includes(art)) return nix(a, 400);
     const o = { a, art };
     // Zu viele Verbindungen: die älteste muss gehen. Mit dem Zeige-Link lässt sich so weder etwas verstopfen noch die steuernde Verbindung verdrängen
     const viele = [...obs].filter((x) => x.art === art && !x.darf);
