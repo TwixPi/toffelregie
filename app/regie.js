@@ -48,6 +48,9 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     kulissen: {},
     mitgeliefert: {},
     boxen: {},
+    // Hochkant (Beta): Plätze je Ansicht und welche Ansicht eine Bar zeigt
+    hochplatz: {},
+    hochwahl: {},
     // Was Toffel in seiner Datei freigegeben hat. Namen seiner OBS-Quellen stehen hier nicht, nur die Titel der Alerts
     frei: { avatar: null, spiel: false, alerts: [] },
     avatarbezug: null,
@@ -121,16 +124,24 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
       if (!/^[a-z]{2,30}$/.test(id) || !/^[a-z0-9]+$/.test(k.datei)) throw Error('feste.json: „' + id + '“ passt nicht');
       // „inhalt“ hängt an der Adresse der Bar: Ändert sich die Datei, zeigt OBS nie mehr die alte aus seinem Zwischenspeicher
       const h = c.createHash('sha256');
-      for (const e of ['vorne', 'hinten', '1440p-vorne', '1440p-hinten', 'hoch-vorne', 'hoch-hinten']) {
+      for (const e of ['vorne', 'hinten', '1440p-vorne', '1440p-hinten']) {
         const f = path.join(BARS, `${k.datei}-${e}.html`);
         if (fs.existsSync(f)) h.update(fs.readFileSync(f));
       }
       FEST[id] = { name: text(k.name, 40), datei: k.datei, alerts: k.alerts, inhalt: h.digest('hex').slice(0, 8) };
-      // Hochkant (Beta): Plätze auf 1080 x 1920. Ohne die beiden Dateien gibt es keine Vorschau
-      if (k.hoch && ['vorne', 'hinten'].every((e) => fs.existsSync(path.join(BARS, `${k.datei}-hoch-${e}.html`)))) {
-        const p = ({ x, y, b, h }) => ({ x: Number(x), y: Number(y), b: Number(b), h: Number(h) });
-        FEST[id].hoch = { bildschirm: p(k.hoch.bildschirm), avatar: p(k.hoch.avatar), alerts: p(k.hoch.alerts) };
-      }
+    }
+  // Hochkant (Beta), alles auf 1080 x 1920. hoch.json: Schlüssel -> für welche Bar („fuer“: feste Bar, mitgeliefertes ZIP oder „name:…“), Plätze, Name der Ansicht.
+  // Eine Bar darf mehrere Ansichten haben, zum Beispiel von der Seite und von vorn
+  const HOCH = {};
+  if (fs.existsSync(path.join(BARS, 'hoch.json')))
+    for (const [key, k] of Object.entries(JSON.parse(fs.readFileSync(path.join(BARS, 'hoch.json'), 'utf8')))) {
+      if (!/^[a-z][a-z-]{1,29}$/.test(key)) throw Error('hoch.json: „' + key + '“ passt nicht');
+      const l = ['vorne', 'hinten'].map((e) => path.join(BARS, 'hoch', `${key}-${e}.html`));
+      if (!l.every((f) => fs.existsSync(f))) continue;
+      const h = c.createHash('sha256'),
+        p = ({ x, y, b, h }) => ({ x: Number(x), y: Number(y), b: Number(b), h: Number(h) });
+      for (const f of l) h.update(fs.readFileSync(f));
+      HOCH[key] = { key, fuer: String(k.fuer), name: text(k.name, 40), bildschirm: p(k.bildschirm), avatar: p(k.avatar), alerts: p(k.alerts), inhalt: h.digest('hex').slice(0, 8) };
     }
   const eigen = (id) => (Object.hasOwn(Z.kulissen, id) ? Z.kulissen[id] : null),
     box = (ort) => (Object.hasOwn(Z.boxen, ort) ? Z.boxen[ort] : {}),
@@ -241,30 +252,55 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     return { id: 'avatar', x: 959 - (v.x + v.b / 2 - a.x) * g, y: 706 - (theke - a.y) * g, b: a.b * g, ...bezug(id), ziel: a };
   };
 
-  // ---------- Hochkant (Beta), alles auf 1080 x 1920. Hat die laufende Bar kein Hochkant-Bild, steht dort die erste, die eins hat
+  // ---------- Hochkant (Beta). Hat die laufende Bar kein Hochkant-Bild, steht dort die erste, die eins hat
+  const hochAnsichten = (id) =>
+      Object.values(HOCH).filter((h) => (h.fuer.startsWith('name:') ? eigen(id)?.name === h.fuer.slice(5) : h.fuer === id || Z.mitgeliefert[h.fuer]?.id === id)),
+    hochVon = (id) => {
+      const l = hochAnsichten(id);
+      return l.find((h) => h.key === Z.hochwahl[id]) || l[0] || null;
+    };
   const hochbar = () => {
-    const id = [Z.kulisse, ...Object.keys(FEST)].find((x) => barvoll(x)?.hoch);
-    return id ? barvoll(id) : null;
+    const id = [Z.kulisse, ...alleBars()].find((x) => x && hochVon(x));
+    return id ? { id: 'hoch:' + hochVon(id).key, bar: id, datei: 'hoch', ...hochVon(id) } : null;
   };
-  // Der Avatar steht gegenüber seinem vorgesehenen Platz genauso verschoben wie in der breiten Bar
+  const hochBox = (key) => (Object.hasOwn(Z.hochplatz, key) ? Z.hochplatz[key] : {});
+  // Vorschlag: Der Avatar steht gegenüber seinem vorgesehenen Platz genauso verschoben wie in der breiten Bar
+  function hochAvatar(id, k) {
+    if (hochBox(k.key).avatar) return hochBox(k.key).avatar;
+    const a = kiste(id).avatar,
+      v = vorgabe(id),
+      g = k.avatar.b / v.b;
+    // Von vorn passt der Versatz aus der Seitenansicht nicht: dort mittig auf den vorgesehenen Platz
+    if (k.key !== hochAnsichten(id)[0].key && mass()) return passend(k.avatar);
+    return { x: rund(k.avatar.x + (a.x - v.x) * g), y: rund(k.avatar.y + (a.y - v.y) * g), b: rund(a.b * g) };
+  }
+  const hochZone = (k) => hochBox(k.key).zone || k.alerts;
+  // Nicht ausgemessene Alerts sind meist bildschirmgroße Quellen: die ganze Breite unter die Kopfzeile von Twitch
+  const hochAlert = (k, a) => {
+    const b = Math.min(1080, a.px);
+    return (hochBox(k.key).alarme || {})[a.id] || (a.m ? einpassen(hochZone(k), a) : { x: rund((1080 - b) / 2), y: 130, b });
+  };
+  const hochPlaetze = (id, k) => ({
+    avatar: hochAvatar(id, k),
+    spiel: hochBox(k.key).spiel || k.bildschirm,
+    zone: hochZone(k),
+    alarme: Object.fromEntries(Z.frei.alerts.map((a) => [a.id, hochAlert(k, a)])),
+    hand: Object.keys(hochBox(k.key)).filter((x) => x !== 'alarme' || Object.keys(hochBox(k.key).alarme).length).length > 0,
+  });
   function hochplan() {
     const k = hochbar();
     if (!k) return [];
-    const { bildschirm: s, avatar: h, alerts: z } = k.hoch,
+    const p = hochPlaetze(k.bar, k),
       l = [];
-    if (Z.frei.spiel) l.push({ id: 'spiel', ...s });
-    if (Z.frei.avatar && (mass() || box(k.id).avatar)) {
-      const a = kiste(k.id).avatar,
-        v = vorgabe(k.id),
-        g = h.b / v.b;
-      l.push({ id: 'avatar', x: h.x + (a.x - v.x) * g, y: h.y + (a.y - v.y) * g, b: a.b * g, ...bezug(k.id), unten: s.y - 6 });
-    }
-    for (const a of Z.frei.alerts) if (a.m) l.push({ id: a.id, ...einpassen(z, a) });
+    if (Z.frei.spiel) l.push({ id: 'spiel', ...p.spiel });
+    // Hinter der Theke endet er über dem Bildschirm, sonst stünde er vor dem Spiel
+    if (Z.frei.avatar && (mass() || box(k.bar).avatar || hochBox(k.key).avatar)) l.push({ id: 'avatar', ...p.avatar, ...bezug(k.bar), unten: k.bildschirm.y - 6 });
+    for (const a of Z.frei.alerts) l.push({ id: a.id, ...p.alarme[a.id] });
     return l;
   }
 
   // ---------- Meldungen aus OBS (nur von der Datei auf Toffels PC)
-  const B = { da: false, zeit: 0, art: '', quellen: [], lage: '', datei: 0, hoch: false };
+  const B = { da: false, zeit: 0, art: '', quellen: [], lage: '', datei: 0, hoch: false, hochda: [] };
   // Liefert, ob sich etwas geändert hat
   function gemeldet(d) {
     if (!d || typeof d !== 'object') return false;
@@ -278,6 +314,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     B.lage = ['da', 'weg', 'passwort', 'ohne', 'leinwand'].includes(d.lage) ? d.lage : 'weg';
     B.da = B.lage === 'da';
     B.hoch = B.da && d.hoch === true;
+    B.hochda = Array.isArray(d.hochda) ? d.hochda.slice(0, 20).map(String) : [];
     if (d.frei && typeof d.frei === 'object') freigabe(d.frei);
     const ids = ['avatar', 'spiel', ...Z.frei.alerts.map((a) => a.id)];
     B.quellen = (Array.isArray(d.quellen) ? d.quellen : [])
@@ -758,6 +795,37 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
         return 'Fläche für Alerts verschoben: ' + ortname(o);
       },
     },
+    hochbox: {
+      chef: true,
+      f(d) {
+        const key = String(d.key);
+        if (!Object.hasOwn(HOCH, key)) throw 'Diese Ansicht gibt es nicht.';
+        const k = HOCH[key],
+          b = hochBox(key),
+          wo = 'Hochkant: ' + k.name;
+        if (d.auto) {
+          delete Z.hochplatz[key];
+          return wo + ' auf Vorschlag zurückgestellt';
+        }
+        const p = kleineKiste(d, { x: 0, y: 0, b: 400 });
+        if (d.teil === 'avatar') b.avatar = p;
+        else if (d.teil === 'spiel') b.spiel = { ...p, b: Math.max(200, p.b), h: rund((Math.max(200, p.b) * k.bildschirm.h) / k.bildschirm.b) };
+        else if (d.teil === 'zone') b.zone = { x: zahl(d.x, 0, 960, 0), y: zahl(d.y, 0, 1840, 0), b: zahl(d.b, 120, 1080, 480), h: zahl(d.h, 80, 1920, 300) };
+        else (b.alarme ||= {})[ALARM(d.teil).id] = p;
+        Z.hochplatz[key] = b;
+        return wo + ' angepasst';
+      },
+    },
+    hochwahl: {
+      chef: true,
+      f(d) {
+        const id = BAR(d.id),
+          h = hochAnsichten(id).find((x) => x.key === d.key);
+        if (!h) throw 'Diese Ansicht gibt es nicht.';
+        Z.hochwahl[id] = h.key;
+        return `Hochkant-Ansicht: ${barvoll(id).name}, ${h.name}`;
+      },
+    },
     archiv: {
       chef: true,
       f(d) {
@@ -867,10 +935,15 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
             m: a.m || [0, 0, 1, 1],
             r: a.r || 0.5625,
             gemessen: !!a.m,
-            fehlt: B.da && !B.quellen.some((q) => q.id === a.id),
+            fehlt: B.da && !B.quellen.some((q) => q.id === a.id) && !B.hochda.includes(a.id),
             orte: Object.fromEntries(orte().map((o) => [o, { ...alarmplatz(o, a), hand: !!vonHand(o, a.id) }])),
           })),
           barvoll: Object.fromEntries(alleBars().map((id) => [id, barvoll(id)])),
+          hoch: Object.fromEntries(
+            alleBars()
+              .filter((id) => hochVon(id))
+              .map((id) => [id, { wahl: hochVon(id).key, ansichten: hochAnsichten(id).map((k) => ({ key: k.key, name: k.name, inhalt: k.inhalt, bildschirm: k.bildschirm, plaetze: hochPlaetze(id, k) })) }]),
+          ),
           api: { an: !!Z.api.hash, live: Z.api.live, zeit: Z.api.zeit },
           protokoll: Z.protokoll,
         }
@@ -879,7 +952,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
 
   // prettier-ignore
   return {
-    nachholen, timerAb, Z, B, TUN, FEST, SCHIRM, ki, szenen, notiere, merke, schreibe, gemeldet, obsWeg, weiter, stelleBar, aktive, alleBars, barvoll, kulisse,
+    nachholen, timerAb, Z, B, TUN, FEST, SCHIRM, ki, szenen, HOCH, notiere, merke, schreibe, gemeldet, obsWeg, weiter, stelleBar, aktive, alleBars, barvoll, kulisse,
     vorgabe, tafel, zone, barNeu, barTausch, eigen, einblendung, dashboard,
   };
 };

@@ -416,7 +416,7 @@ function anzeigen() {
       szenen = arten;
       art = artVon(s.currentProgramSceneName);
       const zahlen = ({ m, r, s }) => ({ m, r, s });
-      lage = { lage: 'da', art, hoch: hochda, quellen: quellen.slice(0, 60), frei: { avatar: K.avatar && zahlen(K.avatar), spiel: !!K.spiel, alerts: K.alerts.map((a) => ({ id: a.id, titel: a.name, px: px[a.id] || 1920, ...zahlen(a) })) } };
+      lage = { lage: 'da', art, hoch: hochda, hochda: [...new Set(HQ.map((q) => q.id))], quellen: quellen.slice(0, 60), frei: { avatar: K.avatar && zahlen(K.avatar), spiel: !!K.spiel, alerts: K.alerts.map((a) => ({ id: a.id, titel: a.name, px: px[a.id] || 1920, ...zahlen(a) })) } };
       melde();
     } catch {}
     laeuft = false;
@@ -620,18 +620,21 @@ function einrichten() {
     S = {};
     for (const { sceneName } of (await o.frag('GetSceneList')).scenes.reverse()) S[sceneName] = await inhalt(sceneName);
     const mit = (n) => Object.keys(S).find((s) => S[s].some((i) => i.name === n)) || '';
+    await hochlesen();
     auswahl(bar, Object.keys(S), mit(UNSERE.bar));
     auswahl(spiel, Object.keys(S), mit(UNSERE.spiel));
     quellen();
     zwei.hidden = vier.hidden = false;
     zeigMessen();
-    await hochladen();
+    hochzeigen();
   }
   // Hochkant geht erst, wenn die normale Bar eingebaut ist: Von dort kommen die freigegebenen Quellen
   let HS = [];
-  async function hochladen() {
+  async function hochlesen() {
     HS = [];
     for (const c of await hochkante()) for (const { sceneName } of (await o.frag('GetSceneList', { canvasUuid: c.lw })).scenes.reverse()) HS.push({ ...c, szene: sceneName, l: await inhalt(sceneName, c.lw) });
+  }
+  function hochzeigen() {
     const fertig = Object.values(S).some((l) => l.some((i) => i.name === UNSERE.bar)), da = HS.findIndex((h) => h.l.some((i) => i.name === UNSERE.hoch));
     hszene.replaceChildren(...HS.map((h, i) => neu('option', { value: String(i), text: h.szene })));
     hszene.value = String(Math.max(0, da));
@@ -646,6 +649,11 @@ function einrichten() {
     const h = HS[Number(hszene.value)];
     if (!h || !schluessel) throw 'Wähle eine Hochkant-Szene.';
     sag('Baue Hochkant ein …');
+    // Neue Haken gelten sofort, dafür muss die normale Bar nicht noch mal eingebaut werden
+    const haken = hakenListe();
+    K = { ...K, alerts: haken.map((name) => K.alerts.find((x) => x.name === name) || neuerAlert(name)) };
+    await speichern();
+    for (const n of Object.keys(S)) await inhalt(n); // frisch nachsehen: Kennungen der gerade freigegebenen Quellen merken
     const wo = { sceneName: h.szene, canvasUuid: h.lw }, hier = location.href.split('#')[0], nochmal = () => inhalt(h.szene, h.lw);
     const einst = (a) => ({ url: `${hier}#${a}=${schluessel[1]}`, width: h.b, height: h.h, shutdown: false, restart_when_active: false, webpage_control_level: 0 });
     // Reste aus anderen Hochkant-Szenen und Kopien weg
@@ -686,20 +694,22 @@ function einrichten() {
     }
     const ist = (await nochmal()).map((i) => i.name).filter((n) => folge.includes(n)), soll = folge.filter((n) => ist.includes(n));
     if (ist.join('\n') !== soll.join('\n') || !ist.includes(UNSERE.hoch)) throw 'Die Reihenfolge stimmt nicht. Drück noch mal auf „Hochkant einbauen“.';
-    await hochladen();
+    await laden();
     sag('Hochkant ist eingebaut. In ein paar Sekunden stellt die Regie Avatar und Spielbild an ihren Platz.', 'gut');
   }
   function quellen() {
     const l = [...new Set([...(S[bar.value] || []), ...(S[spiel.value] || [])].filter((i) => !i.istGruppe).map((i) => i.name))].filter((n) => !eigen(n) && !S[n]);
+    // Alerts dürfen auch nur in der Hochkant-Szene liegen
+    const hl = [...new Set(HS.flatMap((h) => h.l.filter((i) => !i.istGruppe).map((i) => i.name)))].filter((n) => !eigen(n) && !S[n] && !l.includes(n));
     auswahl(avatar, l, K.avatar && K.avatar.name);
     auswahl(schirm, l, K.spiel && K.spiel.name);
-    alerts.replaceChildren(...l.map((n) => {
+    alerts.replaceChildren(...[...l, ...hl].map((n) => {
       const i = neu('input', { type: 'checkbox', value: n });
       i.checked = K.alerts.some((a) => a.name === n);
-      return neu('label', { class: 'haken' }, i, n);
+      return neu('label', { class: 'haken' }, i, hl.includes(n) ? n + ' (nur hochkant)' : n);
     }));
     nurAndere();
-    const fort = [K.avatar && K.avatar.name, K.spiel && K.spiel.name, ...K.alerts.map((a) => a.name)].filter((n) => n && !l.includes(n));
+    const fort = [K.avatar && K.avatar.name, K.spiel && K.spiel.name, ...K.alerts.map((a) => a.name)].filter((n) => n && !l.includes(n) && !hl.includes(n));
     vermisst.hidden = !fort.length || !bar.value;
     vermisst.textContent = 'In diesen Szenen nicht mehr gefunden: ' + fort.join(', ') + '. Umbenannt oder gelöscht? Dann wähl hier neu aus und bau noch mal ein.';
     if (!l.length) alerts.append(neu('p', { class: 'klein', text: 'Wähle oben zuerst deine Szenen.' }));
@@ -714,12 +724,17 @@ function einrichten() {
     const x = l.find((i) => i.name === name);
     return x && x.gruppe ? l.find((i) => i.item === x.gruppe && !i.gruppe) : x;
   };
+  const neuerAlert = (name) => ({ id: 'a' + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join(''), name });
+  const hakenListe = () => {
+    const l = [...alerts.querySelectorAll('input:checked')].map((i) => i.value).filter((n) => n !== avatar.value && n !== schirm.value);
+    if (l.length > 12) throw 'Mehr als 12 Alerts gehen nicht. Nimm ein paar Haken raus.';
+    return l;
+  };
   async function einbauen() {
     sag('Baue ein … Fenster bitte offen lassen.');
     if (!bar.value || !spiel.value || bar.value === spiel.value) throw 'Wähle zwei verschiedene Szenen für Bar und Gameplay.';
     if (avatar.value && avatar.value === schirm.value) throw 'Avatar und Spielbild können nicht dieselbe Quelle sein.';
-    const gewaehlt = [...alerts.querySelectorAll('input:checked')].map((i) => i.value).filter((n) => n !== avatar.value && n !== schirm.value);
-    if (gewaehlt.length > 12) throw 'Mehr als 12 Alerts gehen nicht. Nimm ein paar Haken raus.';
+    const gewaehlt = hakenListe();
     // In der Bar-Szene liegt unser Hintergrund zwischen Spielbild und Avatar, und unsere Bar zwischen Avatar und Alerts. In einer gemeinsamen Gruppe geht das nicht
     const inh = await inhalt(bar.value), stufen = [[schirm.value], [avatar.value], gewaehlt].map((n) => n.map((x) => x && oben(inh, x)).filter(Boolean));
     for (const [i, a] of stufen.entries()) for (const b of stufen.slice(i + 1).flat()) for (const x of a)
@@ -733,7 +748,7 @@ function einrichten() {
     K = {
       avatar: avatar.value ? { ...(alt.avatar && alt.avatar.name === avatar.value ? alt.avatar : {}), name: avatar.value } : null,
       spiel: schirm.value ? { name: schirm.value } : null,
-      alerts: gewaehlt.map((name) => alt.alerts.find((a) => a.name === name) || { id: 'a' + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join(''), name }),
+      alerts: gewaehlt.map((name) => alt.alerts.find((a) => a.name === name) || neuerAlert(name)),
     };
     await speichern();
     const hier = location.href.split('#')[0], [, zeig, steuer] = schluessel;
@@ -828,6 +843,7 @@ function einrichten() {
   async function quelleZumMessen(name) {
     if (!(await o.frag('GetSourceActive', { sourceName: name })).videoActive) throw 'OBS zeigt „' + name + '“ gerade nicht. Schalte in OBS kurz auf eine Szene, in der die Quelle liegt.';
     for (const szene of Object.keys(S)) for (const i of await inhalt(szene)) if (i.name === name && i.t.sourceWidth > 0) return i.t;
+    for (const h of HS) for (const i of await inhalt(h.szene, h.lw)) if (i.name === name && i.t.sourceWidth > 0) return i.t;
     throw 'Die Quelle hat gerade kein Bild.';
   }
   async function bild(name, W, H) {

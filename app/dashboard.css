@@ -822,6 +822,37 @@ h2 .stand {
   font-size: 48px;
   background: linear-gradient(135deg, #26324a, #4a2a55);
 }
+.hgriffe {
+  position: absolute;
+  inset: 0;
+}
+.hgriffe[hidden] {
+  display: none;
+}
+.hgriffe .griff b {
+  bottom: auto;
+  top: 0;
+  left: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hbeispiel {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  border-radius: 24px;
+  background: rgba(20, 16, 30, 0.82);
+  color: #fff;
+  font-weight: 700;
+  font-size: 44px;
+}
+.hbeispiel[hidden] {
+  display: none;
+}
+.hbeispiel span {
+  color: #ffd24a;
+}
 .hzone {
   display: none;
   left: 20px;

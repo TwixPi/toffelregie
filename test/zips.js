@@ -57,10 +57,15 @@ Z.material = (ort) => {
   const alerts = { x: 760, y: 50, b: 640, h: 285 };
   fs.writeFileSync(
     path.join(bars, 'feste.json'),
-    JSON.stringify({ weihnacht: { name: 'Weihnachtsbar', datei: 'weihnachtsbar', alerts, hoch: { bildschirm: { x: 40, y: 718, b: 1000, h: 562 }, avatar: { x: 143, y: 354, b: 181, h: 286 }, alerts: { x: 490, y: 130, b: 560, h: 340 } } }, silvester: { name: 'Silvesterbar', datei: 'silvesterbar', alerts } }),
+    JSON.stringify({ weihnacht: { name: 'Weihnachtsbar', datei: 'weihnachtsbar', alerts }, silvester: { name: 'Silvesterbar', datei: 'silvesterbar', alerts } }),
   );
   for (const n of ['weihnachtsbar', 'silvesterbar']) for (const e of ['vorne', 'hinten']) fs.writeFileSync(path.join(bars, `${n}-${e}.html`), BAR + ' '.repeat(2e6));
-  for (const e of ['vorne', 'hinten']) fs.writeFileSync(path.join(bars, `weihnachtsbar-hoch-${e}.html`), BAR);
+  // Hochkant: Weihnachten eine Ansicht, Silvester zwei, eine ohne Dateien (die darf nicht auftauchen), eine für ein mitgeliefertes ZIP
+  fs.mkdirSync(path.join(bars, 'hoch'), { recursive: true });
+  const hoch = { bildschirm: { x: 40, y: 718, b: 1000, h: 562 }, avatar: { x: 143, y: 354, b: 181, h: 286 }, alerts: { x: 490, y: 130, b: 560, h: 340 } },
+    hfuer = { weihnacht: 'weihnacht', silvester: 'silvester', 'silvester-vorn': 'silvester', fehlt: 'weihnacht', halloween: 'halloween.zip' };
+  fs.writeFileSync(path.join(bars, 'hoch.json'), JSON.stringify(Object.fromEntries(Object.entries(hfuer).map(([k, fuer]) => [k, { fuer, name: 'Ansicht ' + k, ...hoch }]))));
+  for (const k in hfuer) if (k !== 'fehlt') for (const e of ['vorne', 'hinten']) fs.writeFileSync(path.join(bars, 'hoch', `${k}-${e}.html`), BAR);
   for (const [datei, name, mehr] of [
     ['eins', 'Bar eins', {}],
     ['zwei', 'Bar zwei', {}],

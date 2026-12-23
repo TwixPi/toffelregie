@@ -135,7 +135,7 @@ function ebene(k, hinten, eltern) {
     f.setAttribute('sandbox', 'allow-scripts');
     f.style.width = '1080px';
     f.style.height = '1920px';
-    f.src = `/kulisse/${k.datei}-hoch-${A === 'hoch' ? 'vorne' : 'hinten'}.html?v=${k.inhalt}`;
+    f.src = `/kulisse/hoch/${k.key}-${A === 'hoch' ? 'vorne' : 'hinten'}.html?v=${k.inhalt}`;
   } else if (k.datei) {
     const gr = !VOR && innerWidth > 1921,
       w = gr ? 2560 : 1920;

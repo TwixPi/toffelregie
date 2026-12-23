@@ -454,7 +454,7 @@ for (const [ort, l] of [
 const CODE = ['dashboard.css', 'szene.css', ...['dashboard', 'kulissen', 'bauen', 'alarm', 'hochkant', 'chatbild', 'szene', 'bruecke', 'fahrt', 'pruef'].map((n) => n + '.js')];
 const STATISCH = { ...Object.fromEntries(CODE.map((n) => [n, [fs.readFileSync(path.join(__dirname, n)), TYP[path.extname(n)]]])), ...MATERIALTEIL };
 // Auch neue feste Bars sind eine neue Fassung, sonst lädt OBS sie erst beim nächsten Wechsel
-const VER = hash(Buffer.concat([...Object.values(STATISCH).map(([b]) => b), Buffer.from(Object.values(R.FEST).map((k) => k.inhalt).join())])).slice(0, 8);
+const VER = hash(Buffer.concat([...Object.values(STATISCH).map(([b]) => b), Buffer.from([...Object.values(R.FEST), ...Object.values(R.HOCH)].map((k) => k.inhalt).join())])).slice(0, 8);
 const SW = fs.readFileSync(path.join(__dirname, 'sw.js'));
 const js = (...l) => l.map((f) => `<script src="/a/${f}.js?${VER}"></script>`).join('');
 const kopf = (t, css) =>
@@ -780,8 +780,14 @@ async function antworte(q, a) {
       const inhalt = STATISCH[m[1]][0];
       return a.end(m[1].endsWith('.js') ? inhalt + `\n;(window.FASSUNGEN=window.FASSUNGEN||[]).push('${VER}');` : inhalt);
     }
-    if ((m = /^\/kulisse\/([a-z0-9]+)((?:-1440p|-hoch)?-(?:vorne|hinten)\.html)$/.exec(u)) && Object.values(R.FEST).some((k) => k.datei === m[1]))
-      return datei(a, path.join(MATERIAL, 'bars', m[1] + m[2]), 'text/html; charset=utf-8', 'public, max-age=3600', {
+    const festeBar =
+      (m = /^\/kulisse\/([a-z0-9]+)((?:-1440p)?-(?:vorne|hinten)\.html)$/.exec(u)) && Object.values(R.FEST).some((k) => k.datei === m[1])
+        ? [m[1] + m[2]]
+        : (m = /^\/kulisse\/hoch\/([a-z-]{2,30})-(vorne|hinten)\.html$/.exec(u)) && Object.hasOwn(R.HOCH, m[1])
+          ? ['hoch', `${m[1]}-${m[2]}.html`]
+          : null;
+    if (festeBar)
+      return datei(a, path.join(MATERIAL, 'bars', ...festeBar), 'text/html; charset=utf-8', 'public, max-age=3600', {
         'Content-Security-Policy':
           "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'",
       });
