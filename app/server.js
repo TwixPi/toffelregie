@@ -458,7 +458,7 @@ const SW = fs.readFileSync(path.join(__dirname, 'sw.js'));
 const js = (...l) => l.map((f) => `<script src="/a/${f}.js?${VER}"></script>`).join('');
 const kopf = (t, css) =>
   `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t}</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E🥔%3C/text%3E%3C/svg%3E"><link rel="stylesheet" href="/a/${css}.css?${VER}"></head>`;
-const FUSS = '<p class="fuss"><a href="/sicherheit">Was darf die Regie?</a> <a href="/code">Kompletter Code</a></p>';
+const FUSS = '<p class="fuss"><a href="/sicherheit">Was darf die Regie?</a> <a href="/code">Kompletter Code</a></p><p class="fuss"><a href="https://github.com/TwixPi/toffelregie">Code und Szenenwechsler von TwixPi</a></p>'; // Pflicht laut LICENSE
 const karte = (t, x, k = '') =>
   kopf('Toffels Regie', 'dashboard') + `<body class="tuer"><main><h1>${t}</h1><p>${x}</p>${k}${FUSS}</main></body></html>`;
 const ANMELDEN = (f = '') =>

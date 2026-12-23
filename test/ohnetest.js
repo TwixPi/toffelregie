@@ -23,6 +23,7 @@ const keks = (r) => (r.h['set-cookie'] || []).map((x) => x.split(';')[0]).find((
   ok('fehlende Schrift stört nicht', (await q('/a/schmal.woff2')).s === 303);
   const si = await q('/sicherheit'), co = await q('/code');
   ok('Seiten ohne Betreiber und Cloudflare stimmen', si.s === 200 && co.s === 200 && !/undefined|Cloudflare|\$\{/.test(si.t) && !/undefined|GitHub|\$\{/.test(co.t));
+  ok('der Urheber steht auf jeder offenen Seite', [si, co, await q('/')].every((r) => r.t.includes('Code und Szenenwechsler von TwixPi')));
   ok('ohne Twitch-App kommt eine klare Meldung', (await q('/anmelden')).s === 503);
   // Erstes Passwort, so wie es in der Anleitung steht
   const pw = /Neues Passwort: (\S+)/.exec(spawnSync(process.execPath, [APP + '/passwort.js'], { env: process.env, encoding: 'utf8' }).stdout)[1], login = (p, h) => q('/passwort', { b: 'passwort=' + p, h });

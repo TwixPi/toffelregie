@@ -2,6 +2,8 @@
 
 Dashboard für Stream-Einblendungen in OBS: animierte Bars, der Avatar steht hinter der Theke, ein Aufzug als Übergang, dazu Alerts, Chat, Timer und ein Stream-Deck-Plugin.
 
+**Code und Szenenwechsler von [TwixPi](https://github.com/TwixPi).** Frei nutzbar, wenn du das öffentlich dazusagst, siehe [Lizenz](#lizenz).
+
 Hier liegt der reine Code. Bilder, Schriften und die fertigen Bars sind nicht dabei. Ohne sie zeichnet der Code einfache Ersatzgrafiken und bringt eine kleine Beispielbar mit, es läuft also trotzdem alles.
 
 Node.js 22, keine Abhängigkeiten, kein Bauschritt. Was du liest, ist genau das, was läuft.
@@ -97,3 +99,13 @@ docker run --rm --network none -v "$PWD:/t:ro" -w /t node:22-alpine node test/oh
 docker run --rm --network none -v "$PWD:/t:ro" -w /t node:22-alpine node test/decktest.js app
 python test/dateitest.py    # die OBS-Datei gegen ein nachgebautes OBS, braucht Playwright und Edge
 ```
+
+## Lizenz
+
+Jeder darf den Code kostenlos benutzen, verändern und selbst hosten. Bedingung: Wer ihn öffentlich einsetzt, zum Beispiel im Stream, nennt den Urheber öffentlich, etwa in den Kanal-Infos:
+
+> Code und Szenenwechsler von TwixPi, https://github.com/TwixPi/toffelregie
+
+Die Hinweise auf den Seiten der Regie bleiben stehen. Genaues steht in [LICENSE](LICENSE).
+
+**English:** Free to use, modify and self-host, as long as you publicly credit "Code and scene switcher by TwixPi, https://github.com/TwixPi/toffelregie" wherever you use it publicly. See [LICENSE](LICENSE).

@@ -74,7 +74,7 @@ const S = {
   zugriff: $('main', { class: 'eng', hidden: true }),
   obs: $('main', { class: 'eng', hidden: true }),
 };
-app.append(...Object.values(S));
+app.append(...Object.values(S), $('p', { class: 'fuss' }, $('a', { href: 'https://github.com/TwixPi/toffelregie', target: '_blank', text: 'Code und Szenenwechsler von TwixPi' }))); // Pflicht laut LICENSE
 function navi() {
   const l = [['regie', 'Regie']];
   if (Z.ich.chef) l.push(['bars', 'Bars'], ['zugriff', 'Zugriff'], ['obs', 'Einrichten']);

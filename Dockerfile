@@ -1,5 +1,6 @@
 FROM node:22-alpine
 WORKDIR /srv
+COPY LICENSE ./
 COPY app ./app
 RUN mkdir daten material && chown node daten
 USER node

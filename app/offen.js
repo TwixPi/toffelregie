@@ -23,7 +23,7 @@ module.exports = ({ kopf, esc, pfad, basis, betreiber, quelle, cloudflare }) => 
     `Toffels Regie, kompletter Code (${KURZ.length} Dateien). So läuft er gerade auf diesem Server.\n` +
     `Wichtigste Dateien: ${DATEI} (läuft auf Toffels PC), regie.js (Kern), server.js (Web und Anmeldung).\n\n` +
     KURZ.map(([n, b]) => `===== ${n} =====\n${b}\n`).join('\n');
-  const seite = (titel, k) => kopf(titel, 'dashboard') + `<body><main class="offen">${k}</main></body></html>`;
+  const seite = (titel, k) => kopf(titel, 'dashboard') + `<body><main class="offen">${k}<p class="fuss"><a href="https://github.com/TwixPi/toffelregie">Code und Szenenwechsler von TwixPi</a></p></main></body></html>`;
 
   const SICHERHEIT = seite(
     'Was darf die Regie?',
