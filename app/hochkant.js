@@ -5,7 +5,7 @@ const HOCH = { id: '', zeichen: '', twitch: true, zone: false };
 const hBuehne = $('div', { class: 'hbuehne' }),
   hHandy = $('div', { class: 'handy', role: 'img', 'aria-label': 'Hochkant-Vorschau im Handy' }, hBuehne),
   hWahl = $('div', { class: 'wahl' }),
-  hSchalter = $('div', { class: 'hschalter' });
+  hSchalter = $('div', { class: 'wahl hschalter' });
 const hPlatz = (e, x, y, b, h) => {
   e.style.cssText = `left:${x}px;top:${y}px;width:${b}px;height:${h}px`;
   return e;

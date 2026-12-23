@@ -765,6 +765,7 @@ h2 .stand {
   justify-content: center;
   align-items: start;
   gap: 32px;
+  padding: 24px 16px;
 }
 .hochseite[hidden] {
   display: none;
@@ -799,6 +800,7 @@ h2 .stand {
   width: 1080px;
   height: 1920px;
   border: 0;
+  color-scheme: light; /* sonst legt der Browser im dunklen Dashboard Weiß unter die durchsichtige Bar */
 }
 .havatar {
   display: grid;
@@ -902,9 +904,8 @@ h2 .stand {
   color: #ffffffb8;
 }
 .hschalter {
-  display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  margin-top: 12px;
 }
 @media (max-width: 760px) {
   .hochseite {
