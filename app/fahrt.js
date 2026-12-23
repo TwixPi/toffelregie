@@ -186,7 +186,7 @@ const TUT = {
 };
 let fragenr = 0;
 const offen = new Map(),
-  ruf = (an, was, d) => funk && funk.postMessage({ an, was, ...d });
+  ruf = (an, was, d) => funk && funk.postMessage({ ...d, an, was }); // an und was zuletzt: Beigaben dürfen die Adresse nie überschreiben
 if (funk)
   funk.onmessage = async (e) => {
     const d = e.data;
@@ -503,7 +503,7 @@ async function hochFahrt() {
     beide = (was, d, ms) => Promise.all([frage('hoch', was, d, ms), frage('hochhinten', was, d, ms)]),
     platz = () => frage('aufzug', 'hochplatz', {}, 1500);
   ruf('hochhinten', 'lebt');
-  ruf('aufzug', 'hochunterwegs', { an: true });
+  ruf('aufzug', 'hochunterwegs', { ja: true });
   let v = null;
   try {
     while (hziel) {
@@ -567,8 +567,7 @@ async function hochFahrt() {
           await bilder(3);
           await warte(45);
         }
-        await platz();
-        await Promise.all([frage('hoch', 'klar', { ein: false }), frage('hochhinten', 'innen', { ein: false })]);
+        await Promise.all([platz(), frage('hoch', 'klar', { ein: false }), frage('hochhinten', 'innen', { ein: false })]);
         if (!hziel) await frage('aufzug', 'hochtreff', {}, 1200);
       }
       await v.auf();
@@ -583,7 +582,7 @@ async function hochFahrt() {
     platz();
   }
   clearInterval(puls);
-  ruf('aufzug', 'hochunterwegs', { an: false });
+  ruf('aufzug', 'hochunterwegs', { ja: false });
   harbeit = null;
   hfaehrt = false;
   if (hziel) hochFahrt();
@@ -591,7 +590,7 @@ async function hochFahrt() {
 if (A === 'hoch' && !VOR) TUT.hochlos = () => (hlos = Date.now());
 if (AUFZUG && !VOR)
   Object.assign(TUT, {
-    hochunterwegs: (d) => (hochfaehrt = !!d.an),
+    hochunterwegs: (d) => (hochfaehrt = !!d.ja),
     hochtreff: () => (fahrend ? new Promise((r) => (treff = r)) : true),
     hochkorb: () => !!window.hochKorb && window.hochKorb(),
     hochy: (d) => window.hochY && window.hochY(Number(d.y) || 0),
