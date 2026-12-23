@@ -140,6 +140,32 @@ const nurToffel = $(
     { class: 'ab' },
     knopf('Neue Links machen', () => confirm('Die jetzigen Links gehen dann sofort nicht mehr. Neue machen?') && tu('neuelinks')),
   );
+// Toffel gibt das seiner KI, die auf dem Streaming-PC arbeitet. Wie sie einbaut, entscheidet sie, sie kennt sein OBS
+const KIAUFTRAG = (o, code) => `Bau mir bitte Toffels Regie in mein OBS ein. Die Erklärung für dich steht hier, lies sie zuerst ganz: ${o}/ki
+
+Du kennst mein OBS und weißt, wie ich es mag. Bau es so ein, wie es für mich am besten passt. Schau dir zuerst alles an und stell mir dann deine Fragen, alle auf einmal, einfach formuliert und mit deinem Vorschlag dazu. Fang erst an, wenn ich ja gesagt habe.
+
+Mach vorher unbedingt ein Backup und zeig mir, wie ich sofort wieder zurück kann, falls mir etwas nicht gefällt.
+
+Dein Einmal-Code (gilt 30 Minuten): ${code}`;
+const kiTeil = $(
+  'div',
+  { class: 'ab kiteil' },
+  $('h3', { text: 'Lass das deine KI machen' }),
+  $('p', {
+    text: 'Knopf drücken, den Text in deine KI auf dem Streaming-PC einfügen, ihre Fragen beantworten. Den Rest macht sie: Backup, einbauen, ausmessen, prüfen. Gefällt dir etwas nicht, liegt in „Dokumente → Toffels Regie“ eine Datei „ZURUECK - alles wie vorher“ zum Doppelklicken.',
+  }),
+  knopf(
+    'Text für meine KI kopieren',
+    async () => {
+      const r = await fetch('/tun', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ was: 'kicode' }) }).catch(() => null),
+        j = r ? await r.json().catch(() => ({})) : {};
+      if (!j.code) return sage(j.fehler || 'Keine Verbindung. Probier es gleich nochmal.');
+      kopiere(KIAUFTRAG(location.origin, j.code), 'Kopiert. Jetzt in deine KI einfügen, der Code gilt 30 Minuten.');
+    },
+    'haupt',
+  ),
+);
 S.obs.append(
   $(
     'section',
@@ -149,8 +175,10 @@ S.obs.append(
     E4,
     $('p', {
       class: 'ab',
-      text: 'Eine einzige Datei auf dem Streaming-PC. Sie legt in OBS vier Quellen an (mit Hochkant sechs) und verschiebt nur, was du dort freigibst: Avatar, Spielbild, Alerts. Dein OBS-Passwort bleibt auf deinem PC, im Speicher von OBS. Diese Webseite fragt nie danach.',
+      text: 'Eine einzige Datei auf dem Streaming-PC. Sie legt in OBS drei Quellen an (mit den Beta-Teilen Gameplay und Hochkant bis zu sechs) und verschiebt nur, was du dort freigibst: Avatar, Spielbild, Alerts. Dein OBS-Passwort bleibt auf deinem PC, im Speicher von OBS. Diese Webseite fragt nie danach.',
     }),
+    kiTeil,
+    $('h3', { text: 'Oder selbst von Hand' }),
     schritte(
       'Datei herunterladen und aus „Downloads“ in deine Dokumente verschieben. Dort muss sie liegen bleiben.',
       'Doppelklick auf die Datei. Sie öffnet sich im Browser und führt dich durch den Rest.',
@@ -246,7 +274,7 @@ function einrichtenSeite() {
   }
   if (gebaut.ein === k) return;
   gebaut.ein = k;
-  nurToffel.hidden = nurToffelLinks.hidden = nurToffelNeu.hidden = !Z.steuerlink;
+  kiTeil.hidden = nurToffel.hidden = nurToffelLinks.hidden = nurToffelNeu.hidden = !Z.steuerlink;
   for (const v in EL) EL[v].value = Z.obslinks ? Z.obslinks[v] : '';
   const b = Z.bruecke;
   E1.className = 'stand ' + (b.da ? 'erlaubt' : 'wartet');

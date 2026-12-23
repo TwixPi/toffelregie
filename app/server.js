@@ -165,9 +165,35 @@ Object.assign(TUN, {
       for (const o of [...obs]) o.a.end();
       obs.clear();
       R.obsWeg();
+      KIZUGANG.weg();
       return 'Neue OBS-Links gemacht';
     },
   },
+  // Einmal-Code, mit dem Toffels KI die Regie in OBS einbaut. Steht nur in dieser einen Antwort
+  kicode: {
+    besitzer: true,
+    f: () => ({ sagt: 'Einmal-Code für die eigene KI gemacht', antwort: { ok: true, code: KIZUGANG.neu() } }),
+  },
+});
+
+const KIZUGANG = require('./kizugang.js')({
+  basis: BASIS,
+  kanal: KANAL,
+  notiere,
+  link: () => `${BASIS}/o/aufzug#${Z.schluessel}.${Z.steuer}`,
+  // Damit seine KI nachsehen kann, ob es läuft: Zahlen und Kennungen, keine Namen von Szenen oder Quellen
+  lage: () => ({
+    ok: true,
+    verbunden: R.B.da,
+    grund: R.B.da ? '' : R.B.lage || 'weg',
+    szene: R.B.art || 'andere',
+    neueDateiNoetig: R.B.datei > 0 && R.B.datei < R.DATEIFASSUNG,
+    barLaeuft: Z.kulisse ? R.barvoll(Z.kulisse).name : '',
+    quellenOffen: { bar: artDa('bar'), hinten: artDa('hinten'), aufzug: artDa('aufzug'), gameplayBeta: artDa('spiel'), hochkantBeta: artDa('hoch') },
+    avatarAusgemessen: !!(Z.frei.avatar && Z.frei.avatar.m),
+    freigegeben: { avatar: !!Z.frei.avatar, bildschirm: !!Z.frei.spiel, alerts: Z.frei.alerts.length },
+    plaetzeInDerBar: R.B.quellen.filter((q) => q.ort === 'bar').map(({ id, x, y, b, h }) => ({ was: id, x, y, breite: b, hoehe: h })),
+  }),
 });
 
 // ---------- Ströme: Dashboards, Einblendungen in OBS, Stream Decks
@@ -744,6 +770,29 @@ async function antworte(q, a) {
     const d = deckOk(schluesselVon(q));
     if (d) return deck(q, a, u, d);
     return json(a, zuviel(fehlversuche.falsch, ipVon(q), 60) ? 429 : 401, {}, { 'WWW-Authenticate': 'Bearer' });
+  }
+  if (u === '/ki' || u.startsWith('/ki/')) {
+    const text = (typ, t) => {
+      a.writeHead(200, { ...KOPF, 'Content-Type': typ + '; charset=utf-8', 'Cache-Control': 'no-store' });
+      a.end(q.method === 'HEAD' ? '' : t);
+    };
+    if (lesen && u === '/ki') return text('text/markdown', KIZUGANG.ERKLAERUNG);
+    if (lesen && u === '/ki/regie.ps1') return text('text/plain', KIZUGANG.SKRIPT);
+    if (q.method === 'POST' && u === '/ki/code') {
+      if (zuviel(fehlversuche.falsch, ipVon(q), 60)) return json(a, 429, {});
+      let d;
+      try {
+        d = JSON.parse(await koerper(q, 500));
+      } catch {}
+      const r = d && typeof d.code === 'string' ? KIZUGANG.einloesen(d.code) : null;
+      return r ? json(a, 200, r) : json(a, 401, { fehler: 'Dieser Code gilt nicht (mehr).' });
+    }
+    if (lesen && u === '/ki/lage') {
+      const [zeig, steuer] = schluesselVon(q).split('.');
+      if (!gleich(zeig, Z.schluessel) || !steuer || !gleich(steuer, Z.steuer)) return json(a, zuviel(fehlversuche.falsch, ipVon(q), 60) ? 429 : 401, { ok: false, text: 'Die Verbindung gilt nicht mehr. Hol dir einen neuen Einmal-Code.' });
+      return json(a, 200, KIZUGANG.lage());
+    }
+    return nix(a, 404);
   }
   if (u.startsWith('/api/') || u === '/mcp') {
     const ok = apiOk(schluesselVon(q));

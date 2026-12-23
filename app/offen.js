@@ -6,7 +6,7 @@ const fs = require('fs'),
 module.exports = ({ kopf, esc, pfad, basis, betreiber, quelle, cloudflare }) => {
   const WER = betreiber ? esc(betreiber) : 'der Betreiber',
     Wer = betreiber ? esc(betreiber) : 'Der Betreiber';
-  const LESBAR = /\.(js|css|html|json)$/;
+  const LESBAR = /\.(js|css|html|json|md|ps1)$/;
   const alle = (d, vor = '') =>
     fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? alle(path.join(d, e.name), vor + e.name + '/') : [vor + e.name]));
   const D = new Map(

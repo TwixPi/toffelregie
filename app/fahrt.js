@@ -215,7 +215,9 @@ async function umbau(s, avatarAuch, halt) {
 }
 // Jemand schaltet in OBS auf die Bar: nachsehen, ob noch alles sitzt
 window.szeneJetzt = (art) => {
-  if (art === 'bar' && meister()) nachstellen();
+  if (art !== 'bar' || !meister()) return;
+  if (pausiert && ziel && !fahrend) setTimeout(() => !fahrend && ziel && fahre(), 250);
+  else nachstellen();
 };
 // Hochkant hat eigene Tore (unten). Beide bewegen sich im selben Moment: Wer führt, sagt die Uhrzeit an und wartet mit dem Aufmachen, bis auch hochkant alles umgebaut ist
 let treff = null,
@@ -228,8 +230,10 @@ const antworte = (um) => {
   if (treff) treff(um);
   treff = null;
 };
+let pausiert = false;
 async function fahre() {
   fahrend = true;
+  pausiert = false;
   ruf('alle', 'lebt');
   const puls = setInterval(() => ruf('alle', 'lebt'), 500);
   try {
@@ -240,6 +244,11 @@ async function fahre() {
       if (zeichen(s0.kulisse) === steht && !z0.neu) {
         if (ziel === z0) ziel = null;
         continue;
+      }
+      // Nur die Bar-Ansicht ist eingebaut (Gameplay ist Beta) und es läuft etwas anderes: OBS zeichnet die Bar dann nicht, ein stiller Umbau blitzte beim Zurückkommen auf. Also warten, bis er wieder in der Bar ist
+      if (art === '' && window.obsNurBar && window.obsNurBar()) {
+        pausiert = true;
+        break;
       }
       // Sieht gerade niemand die Bar, wird still umgebaut
       if (!(art === null ? await frage('bar', 'aktiv') : art === 'bar')) {
@@ -301,7 +310,7 @@ async function fahre() {
   clearInterval(puls);
   fahrend = false;
   antworte(1);
-  if (ziel) fahre();
+  if (ziel && !pausiert) fahre();
   else if (selbstneu) location.reload();
 }
 // Neue Fassung vom Server: hinter dem Vorhang neu laden, damit im Stream nichts flackert

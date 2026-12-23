@@ -18,7 +18,7 @@ T0=dict(positionX=0.,positionY=0.,scaleX=1.,scaleY=1.,rotation=0.,alignment=5,bo
 class Obs:
     """Kleiner Nachbau: Szenen, Gruppen, Quellen, Reihenfolge. Merkt sich jeden Aufruf"""
     def __init__(s,szenen,b=1920,h=1080,groesse=None,auth=True):
-        s.nr=0;s.S={};s.gruppen=set();s.inputs={};s.daten={};s.rufe=[];s.b,s.h=b,h;s.programm=list(szenen)[0];s.auth=auth;s.falsch=False;s.groesse=groesse or {};s.leitungen=[];s.hoch=False
+        s.nr=0;s.S={};s.gruppen=set();s.inputs={};s.daten={};s.rufe=[];s.b,s.h=b,h;s.programm=list(szenen)[0];s.auth=auth;s.falsch=False;s.groesse=groesse or {};s.leitungen=[];s.hoch=False;s.live=False
         for n,l in szenen.items():s.S[n]=[];[s.rein(n,x) for x in l]
     def rein(s,szene,x):
         if isinstance(x,tuple):
@@ -56,6 +56,7 @@ class Obs:
         if a=='SetPersistentData':s.daten[d['slotName']]=d['slotValue'];return {}
         if a=='GetCurrentSceneTransitionCursor':return dict(transitionCursor=1.)
         if a=='GetSourceActive':return dict(videoActive=True)
+        if a in('GetStreamStatus','GetRecordStatus'):return dict(outputActive=s.live)
         raise Exception(a)
     def leitung(s,ws):
         s.leitungen.append(ws);ws.send(json.dumps(dict(op=0,d=dict(rpcVersion=1,**({'authentication':dict(salt='a',challenge='b')} if s.auth else {})))))
@@ -148,9 +149,21 @@ def hochkant(c):
     r=g.evaluate("(async()=>{const r=[];for(const [a,d] of [['CreateSceneItem',{canvasUuid:'H',sceneName:'Hoch',sourceUuid:'u-Bild'}],['CreateSceneItem',{canvasUuid:'H',sceneName:'Hoch',sourceUuid:'u-Cam'}],['RemoveSceneItem',{canvasUuid:'H',sceneName:'Hoch',sceneItemId:%d}],['SetSceneItemTransform',{canvasUuid:'H',sceneName:'Hoch',sceneItemId:%d,sceneItemTransform:{}}],['CreateScene',{canvasUuid:'H',sceneName:'x'}],['CallVendorRequest',{}]])r.push(await o.frag(a,d).then(()=>'DURCH',()=>'nein'));return r})()"%(uhr['sceneItemId'],uhr['sceneItemId']));ok('im Betrieb: nichts anlegen, nichts Fremdes anfassen',r==['nein']*6,r);g.close()
     g=seite(c,o);verbinde(g);g.check('input[value="Uhr"]');g.click('button:text-is("Hochkant neu einbauen")');g.wait_for_timeout(150);warte(g,lambda:re.search('ist eingebaut|geklappt',st(g)),12);z_=o.daten['toffels_regie']['alerts'];ok('Alert nur in der Hochkant-Szene: freigeben ohne neuen Bar-Einbau',[x['name'] for x in z_]==['Alert','Uhr'] and 'nur hochkant' in g.inner_text('body') and 'Uhr' not in o.folge('Bar') and o.folge('H|Hoch')[-2:]==['Alert','Uhr'],(z_,o.folge('H|Hoch'),st(g)));g.close()
     g=seite(c,o);verbinde(g);r=g.evaluate("o.frag('CreateSceneItem',{canvasUuid:'H',sceneName:'Hoch',sourceUuid:'u-Bild'}).then(()=>'DURCH',()=>'nein')");ok('beim Einrichten: nur freigegebene Quellen',r=='nein',r);g.click('button:text-is("Aus OBS entfernen")');warte(g,lambda:'sind weg' in st(g));ok('Entfernen nimmt auch Hochkant heraus',not [n for n in o.inputs if n.startswith('Regie')] and o.folge('H|Hoch')==['Game','Cam','Alert','Uhr'],o.folge('H|Hoch'));ok('keine Fehler in der Seite',not g.fehler,g.fehler);g.close()
+def ki(c):
+    """So bedient das Skript regie.ps1 die Datei: gleiche Knöpfe, gleiche Schranke, Antwort als JSON"""
+    def ruf(o,tat,**d):
+        g=seite(c,o,URL+'#ki');r=g.evaluate('([t,d])=>regieKI(t,d)',[tat,dict(pw='x',link=LINK)|d]);ok(f'{tat}: keine Fehler in der Seite',not g.fehler,g.fehler) if g.fehler else None;g.close();return r
+    o=welt();g=seite(c,o);ok('ohne #ki gibt es keinen Zugang von außen',g.evaluate('typeof window.regieKI')=='undefined');g.close()
+    r=ruf(o,'uebersicht');ok('Übersicht: Szenen und Quellen, sonst nichts',r['ok'] and [z['name'] for z in r['szenen']]==['Pause','Spiel','Bar'] and [q['name'] for q in r['szenen'][2]['quellenVonUntenNachOben']]==['Game','Cam','Alert'] and r['eingebaut']=={'bar':None,'gameplay':None} and 'z'*32 not in json.dumps(r),r)
+    vor=o.folge('Spiel');r=ruf(o,'einbauen',bar='Bar',avatar='Cam',bildschirm='Game',alerts=['Alert']);ok('nur Bar: drei Quellen, Gameplay-Szene bleibt unberührt',r['ok'] and o.folge('Bar')==RICHTIG and o.folge('Spiel')==vor and 'Regie Gameplay' not in o.inputs,(r,o.S))
+    r=ruf(o,'einbauen',bar='Bar',spiel='Spiel',avatar='Cam',bildschirm='Game');ok('Gameplay (Beta) dazu',r['ok'] and o.folge('Spiel')==['Game','Alert','Regie Gameplay','Regie Aufzug'],o.folge('Spiel'));r=ruf(o,'einbauen',bar='Bar',avatar='Cam',bildschirm='Game');ok('und wieder weg',r['ok'] and o.folge('Spiel')==vor,o.folge('Spiel'))
+    v=copy.deepcopy(o.S);l=[ruf(o,'einbauen',bar='Gibtsnicht'),ruf(o,'einbauen',bar='Bar',avatar='Nö'),ruf(o,'einbauen',bar='Bar',alerts=['Weg']),ruf(o,'hochkant',szene='x'),ruf(o,'messen',was='Alert'),ruf(o,'constructor')];ok('falsche Namen: klare Ansage, nichts verändert',all(not r['ok'] and r['text'] for r in l) and o.S==v,l)
+    o.live=True;r=ruf(o,'einbauen',bar='Bar');ok('live: rührt nichts an',not r['ok'] and 'live' in r['text'] and o.S==v,r);r=ruf(o,'live',link='');ok('live lässt sich auch ohne Regie-Link prüfen',r=={'ok':True,'text':'','live':True},r);o.live=False
+    o.falsch=True;r=ruf(o,'uebersicht');ok('falsches Passwort: sagt es',not r['ok'] and 'Passwort' in r['text'],r);o.falsch=False
+    r=ruf(o,'entfernen');ok('Entfernen',r['ok'] and not [n for n in o.inputs if n.startswith('Regie')],r)
 with sync_playwright() as p:
     b=p.chromium.launch(channel='msedge',headless=True)
-    for f in [einrichten,gruppen,meldungen,laufen,hochkant] if len(sys.argv)<2 else [globals()[sys.argv[1]]]:
+    for f in [einrichten,gruppen,meldungen,laufen,hochkant,ki] if len(sys.argv)<2 else [globals()[sys.argv[1]]]:
         c=b.new_context(viewport={'width':900,'height':900});f(c);c.close()
     b.close()
 print(gut,'gut,',bad,'schlecht');sys.exit(bool(bad))

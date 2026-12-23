@@ -65,6 +65,7 @@ const ERLAUBT = {
     'CreateInput', 'RemoveInput', // eigene Quellen „Regie …“ anlegen und wieder entfernen
     'SetSceneItemIndex', // Reihenfolge: unsere Quellen, dein Avatar und deine Alerts, damit nichts verdeckt ist
     'SetPersistentData', // Freigabe auf den Merkzettel schreiben
+    'GetStreamStatus', 'GetRecordStatus', // nur ja oder nein: Deine KI richtet nichts ein, solange du live bist oder aufnimmst
     'GetSourceActive', 'GetSourceScreenshot', // Ausmessen auf Knopfdruck. Das Bild bleibt in diesem Fenster, behalten werden ein paar Zahlen
   ],
 };
@@ -243,14 +244,14 @@ async function inhalt(szene, lw) {
     const merk = (wo, item, a) => (a ? BEKANNT.set(kenn(wo, item, lw), a) : BEKANNT.delete(kenn(wo, item, lw)));
     if (!lw && i.sourceUuid && art(i.sourceName) === 'frei') FREIE_KENNUNG.set(i.sourceUuid, i.sourceName);
     merk(szene, i.sceneItemId, art(i.sourceName));
-    l.push({ name: i.sourceName, wo: szene, item: i.sceneItemId, gruppe: 0, istGruppe: i.isGroup, an: i.sceneItemEnabled, t: i.sceneItemTransform, index: i.sceneItemIndex, kennung: i.sourceUuid });
+    l.push({ name: i.sourceName, wo: szene, item: i.sceneItemId, gruppe: 0, istGruppe: i.isGroup, an: i.sceneItemEnabled, t: i.sceneItemTransform, index: i.sceneItemIndex, kennung: i.sourceUuid, sorte: i.inputKind || (i.isGroup ? 'gruppe' : 'szene') });
     if (!i.isGroup || lw) continue;
     const g = gruppenecke(i.sceneItemTransform);
     for (const j of (await o.frag('GetGroupSceneItemList', { sceneName: i.sourceName }).catch(() => ({ sceneItems: [] }))).sceneItems) {
       merk(i.sourceName, j.sceneItemId, art(j.sourceName));
       if (art(j.sourceName)) BEKANNT.set(kenn(szene, i.sceneItemId), 'gruppe');
       if (j.sourceUuid && art(j.sourceName) === 'frei') FREIE_KENNUNG.set(j.sourceUuid, j.sourceName);
-      l.push({ name: j.sourceName, kennung: j.sourceUuid, wo: i.sourceName, item: j.sceneItemId, gruppe: i.sceneItemId, t: raus(mitGroesse(j.sceneItemTransform, j.sourceName), g) });
+      l.push({ name: j.sourceName, sorte: j.inputKind, an: j.sceneItemEnabled, kennung: j.sourceUuid, wo: i.sourceName, item: j.sceneItemId, gruppe: i.sceneItemId, t: raus(mitGroesse(j.sceneItemTransform, j.sourceName), g) });
     }
   }
   return l;
@@ -416,7 +417,7 @@ function anzeigen() {
       szenen = arten;
       art = artVon(s.currentProgramSceneName);
       const zahlen = ({ m, r, s }) => ({ m, r, s });
-      lage = { lage: 'da', art, hoch: hochda, hochda: [...new Set(HQ.map((q) => q.id))], quellen: quellen.slice(0, 60), frei: { avatar: K.avatar && zahlen(K.avatar), spiel: !!K.spiel, alerts: K.alerts.map((a) => ({ id: a.id, titel: a.name, px: px[a.id] || 1920, ...zahlen(a) })) } };
+      lage = { lage: 'da', art, mitspiel: [...arten.values()].includes('spiel'), hoch: hochda, hochda: [...new Set(HQ.map((q) => q.id))], quellen: quellen.slice(0, 60), frei: { avatar: K.avatar && zahlen(K.avatar), spiel: !!K.spiel, alerts: K.alerts.map((a) => ({ id: a.id, titel: a.name, px: px[a.id] || 1920, ...zahlen(a) })) } };
       melde();
     } catch {}
     laeuft = false;
@@ -558,7 +559,7 @@ function einrichten() {
   const vermisst = neu('p', { class: 'mies', hidden: true });
   const alerts = neu('div'), messen = neu('div'), los = neu('button', { type: 'button', text: 'Verbinden', onclick: () => tun(verbinden) }), ein = neu('button', { type: 'button', text: 'In OBS einbauen', onclick: () => tun(einbauen) });
   const feld = (l, e) => neu('div', {}, neu('label', { for: e.id, text: l }), e);
-  const zwei = neu('section', { hidden: true }, neu('h2', { text: '2. Was darf die Regie verschieben?' }), neu('p', { class: 'klein', text: 'Nur was du hier auswählst. Alles andere in OBS rührt sie nicht an.' }), feld('Deine Bar-Szene', bar), feld('Deine Gameplay-Szene', spiel), feld('Dein Avatar', avatar), feld('Dein Spielbild', schirm), neu('label', { text: 'Alerts und andere Einblendungen' }), alerts, vermisst, neu('p', { class: 'klein', text: 'Hattest du vorher schon Browserquellen mit Links von der Regie in OBS? Lösch die zuerst, sonst liegen zwei Bars übereinander.' }), ein);
+  const zwei = neu('section', { hidden: true }, neu('h2', { text: '2. Was darf die Regie verschieben?' }), neu('p', { class: 'klein', text: 'Nur was du hier auswählst. Alles andere in OBS rührt sie nicht an.' }), feld('Deine Bar-Szene', bar), feld('Deine Gameplay-Szene (Beta, darf leer bleiben)', spiel), feld('Dein Avatar', avatar), feld('Dein Spielbild', schirm), neu('label', { text: 'Alerts und andere Einblendungen' }), alerts, vermisst, neu('p', { class: 'klein', text: 'Hattest du vorher schon Browserquellen mit Links von der Regie in OBS? Lösch die zuerst, sonst liegen zwei Bars übereinander.' }), ein);
   const drei = neu('section', { hidden: true }, neu('h2', { text: '3. Einmal ausmessen' }), neu('p', { class: 'klein', text: 'Damit Avatar und Alerts in jeder Bar gleich gut sitzen. OBS macht dafür kurz Bilder der Quelle. Sie bleiben in diesem Fenster, gemerkt werden nur ein paar Zahlen: wo im Bild etwas zu sehen ist.' }), messen);
   const hszene = neu('select', { id: 'hszene' }), hein = neu('button', { type: 'button', text: 'Hochkant einbauen', onclick: () => tun(hocheinbauen) }), hhin = neu('p', { class: 'klein' }), hteil = neu('div', {}, feld('Deine Hochkant-Szene', hszene), hein);
   const hoch = neu('section', { hidden: true }, neu('h2', { text: 'Hochkant (Beta)' }), neu('p', { class: 'klein', text: 'Für Zuschauer, die Twitch auf dem Handy aufrecht schauen. Freiwillig, dein normales Bild ändert sich dadurch nicht.' }), hhin, hteil);
@@ -735,7 +736,9 @@ function einrichten() {
   };
   async function einbauen() {
     sag('Baue ein … Fenster bitte offen lassen.');
-    if (!bar.value || !spiel.value || bar.value === spiel.value) throw 'Wähle zwei verschiedene Szenen für Bar und Gameplay.';
+    if (!bar.value) throw 'Wähle deine Bar-Szene.';
+    if (bar.value === spiel.value) throw 'Bar und Gameplay können nicht dieselbe Szene sein.';
+    const beide = [bar.value, spiel.value].filter(Boolean), nurSpiel = beide.slice(1); // Gameplay ist Beta und freiwillig
     if (avatar.value && avatar.value === schirm.value) throw 'Avatar und Spielbild können nicht dieselbe Quelle sein.';
     const gewaehlt = hakenListe();
     // In der Bar-Szene liegt unser Hintergrund zwischen Spielbild und Avatar, und unsere Bar zwischen Avatar und Alerts. In einer gemeinsamen Gruppe geht das nicht
@@ -758,7 +761,7 @@ function einrichten() {
     const einst = (a) => ({ url: `${hier}#${a}=${zeig}${a === 'aufzug' ? '.' + steuer + '&pw=' + encodeURIComponent(pw.value.trim()) : ''}`, width: M[0], height: M[1], shutdown: false, restart_when_active: false, webpage_control_level: 0 });
     // Zuerst aufräumen: Eigene Quellen aus falschen Szenen, aus Gruppen, doppelte und Kopien („Regie Bar 2“) nehmen wir heraus. So lässt sich auch eine falsche Auswahl korrigieren
     let weg = 0;
-    const soll = { [UNSERE.bar]: [bar.value], [UNSERE.hinten]: [bar.value], [UNSERE.spiel]: [spiel.value], [UNSERE.aufzug]: [bar.value, spiel.value] };
+    const soll = { [UNSERE.bar]: [bar.value], [UNSERE.hinten]: [bar.value], [UNSERE.spiel]: nurSpiel, [UNSERE.aufzug]: beide };
     for (const szene of Object.keys(S)) {
       const schon = new Set();
       for (const i of await inhalt(szene)) {
@@ -769,7 +772,8 @@ function einrichten() {
     }
     if (weg) await warte(600); // OBS löscht eine Quelle, die nirgends mehr liegt, erst einen Moment später ganz
     // Vier eigene Quellen. „webpage_control_level 0“ nimmt der Seite zusätzlich jede eingebaute OBS-Abfrage weg
-    for (const [a, orte] of [['hinten', [bar.value]], ['bar', [bar.value]], ['spiel', [spiel.value]], ['aufzug', [bar.value, spiel.value]]]) {
+    for (const [a, orte] of [['hinten', [bar.value]], ['bar', [bar.value]], ['spiel', nurSpiel], ['aufzug', beide]]) {
+      if (!orte.length) continue;
       const n = UNSERE[a];
       // Gibt es sie schon? Dann nur die Adresse erneuern, sonst neu anlegen
       let da = await o.frag('SetInputSettings', { inputName: n, inputSettings: einst(a), overlay: true }).then(() => true, () => false);
@@ -797,14 +801,14 @@ function einrichten() {
     await stell(bar.value, UNSERE.bar, K.avatar ? K.avatar.name : UNSERE.hinten, true);
     for (const a of K.alerts) {
       await stell(bar.value, a.name, UNSERE.bar);
-      await stell(spiel.value, a.name, UNSERE.spiel);
+      if (spiel.value) await stell(spiel.value, a.name, UNSERE.spiel);
     }
-    for (const s of [bar.value, spiel.value]) {
+    for (const s of beide) {
       const l = (await inhalt(s)).filter((x) => !x.gruppe), i = l.find((x) => x.name === UNSERE.aufzug);
       await o.frag('SetSceneItemIndex', { sceneName: s, sceneItemId: i.item, sceneItemIndex: Math.max(...l.map((x) => x.index)) });
     }
     // Zum Schluss nachsehen, ob es wirklich stimmt, statt es nur zu behaupten
-    for (const [s, folge] of [[bar.value, [K.spiel && K.spiel.name, UNSERE.hinten, K.avatar && K.avatar.name, UNSERE.bar, ...K.alerts.map((a) => [a.name]), UNSERE.aufzug]], [spiel.value, [UNSERE.spiel, ...K.alerts.map((a) => [a.name]), UNSERE.aufzug]]]) {
+    for (const [s, folge] of [[bar.value, [K.spiel && K.spiel.name, UNSERE.hinten, K.avatar && K.avatar.name, UNSERE.bar, ...K.alerts.map((a) => [a.name]), UNSERE.aufzug]], ...nurSpiel.map((s) => [s, [UNSERE.spiel, ...K.alerts.map((a) => [a.name]), UNSERE.aufzug]])]) {
       const l = await inhalt(s);
       let tief = -1, hoch = -1;
       for (const n of folge.filter(Boolean)) {
@@ -915,6 +919,80 @@ function einrichten() {
     sag(`„${a.name}“ ausgemessen. Passt sich jetzt in jede Bar ein.`, 'gut');
     zeigMessen();
   }
+
+  // ---------- Deine KI richtet ein: Das Skript regie.ps1 öffnet diese Datei unsichtbar mit #ki und bedient dieselben Felder und Knöpfe wie du. Mehr als du kann sie hier nicht
+  if (location.hash !== '#ki') return;
+  const setz = (feld, wert, was) => {
+    feld.value = wert || '';
+    if (wert && feld.value !== wert) throw `${was} „${wert}“ gibt es dort nicht.`;
+  };
+  const nurlesen = (l) => l.map((i) => ({ name: i.name, art: i.sorte, sichtbar: i.an !== false, ...(i.gruppe ? { inGruppe: (l.find((g) => g.item === i.gruppe && !g.gruppe) || {}).name } : {}), breite: Math.round(Math.abs(i.t.width)), hoehe: Math.round(Math.abs(i.t.height)), x: Math.round(eck(i.t)[0]), y: Math.round(eck(i.t)[1]) }));
+  const mitName = (n) => Object.keys(S).find((s) => S[s].some((i) => i.name === n)) || null;
+  const uebersicht = async () => ({
+    leinwand: M.join(' x '),
+    laeuftGerade: (await o.frag('GetCurrentProgramScene')).currentProgramSceneName,
+    szenen: Object.entries(S).map(([name, l]) => ({ name, quellenVonUntenNachOben: nurlesen(l) })),
+    eingebaut: { bar: mitName(UNSERE.bar), gameplay: mitName(UNSERE.spiel) },
+    freigegeben: { avatar: K.avatar && { name: K.avatar.name, ausgemessen: !!K.avatar.m }, bildschirm: K.spiel && K.spiel.name, alerts: K.alerts.map((a) => ({ name: a.name, ausgemessen: !!a.m })) },
+    hochkantBeta: { moeglich: HS.length > 0, eingebaut: (HS.find((h) => h.l.some((i) => i.name === UNSERE.hoch)) || {}).szene || null, szenen: HS.map((h) => ({ name: h.szene, quellenVonUntenNachOben: nurlesen(h.l) })) },
+  });
+  const live = async () => {
+    const [s, r] = await Promise.all([o.frag('GetStreamStatus'), o.frag('GetRecordStatus')]);
+    return !!(s.outputActive || r.outputActive);
+  };
+  const KANN = {
+    live: async () => ({ live: await live() }),
+    uebersicht,
+    einbauen: async (d) => {
+      setz(bar, d.bar, 'Die Szene');
+      setz(spiel, d.spiel, 'Die Szene');
+      quellen();
+      setz(avatar, d.avatar, 'Die Quelle');
+      setz(schirm, d.bildschirm, 'Die Quelle');
+      const da = new Map([...alerts.querySelectorAll('input')].map((i) => [i.value, i]));
+      for (const i of da.values()) i.checked = false;
+      for (const n of d.alerts || []) {
+        if (!da.has(n)) throw `Die Quelle „${n}“ gibt es in diesen Szenen nicht.`;
+        da.get(n).checked = true;
+      }
+      await einbauen();
+      return uebersicht();
+    },
+    hochkant: async (d) => {
+      const i = HS.findIndex((h) => h.szene === d.szene);
+      if (i < 0) throw HS.length ? `Die Hochkant-Szene „${d.szene}“ gibt es nicht.` : 'Hochkant braucht OBS ab Version 32 und die Erweiterung „Aitum Vertical“.';
+      hszene.value = String(i);
+      await hocheinbauen();
+      return uebersicht();
+    },
+    messen: async (d) => {
+      const a = K.alerts.find((x) => x.name === d.was);
+      if (d.was !== 'avatar' && !a) throw `Der Alert „${d.was}“ ist nicht freigegeben. Erst einbauen.`;
+      if (d.was === 'avatar' && !K.avatar) throw 'Es ist kein Avatar freigegeben. Erst einbauen.';
+      await (a ? messAlert(a) : messAvatar());
+      return {};
+    },
+    entfernen: async () => (await entfernen(), {}),
+  };
+  window.regieKI = async (tat, d) => {
+    try {
+      if (!Object.hasOwn(KANN, tat)) throw 'Das kenne ich nicht.';
+      pw.value = d.pw;
+      link.value = d.link || '';
+      if (d.link) await verbinden();
+      else o = new Obs(d.pw, () => {}); // ohne Regie-Link nur nachsehen, ob er live ist
+      for (let i = 0; i < 100 && !(o && o.da && (tat === 'live' || !zwei.hidden)); i++) {
+        if (status.className === 'mies') throw status.textContent;
+        await warte(100);
+      }
+      if (!o || !o.da) throw 'OBS antwortet nicht.';
+      if (!/^(live|uebersicht)$/.test(tat) && (await live())) throw 'Er ist gerade live oder nimmt auf. Jetzt wird nichts verändert.';
+      const daten = await KANN[tat](d);
+      return { ok: true, text: /^(live|uebersicht)$/.test(tat) ? '' : status.textContent, ...daten };
+    } catch (e) {
+      return { ok: false, text: String((e && e.message) || e) };
+    }
+  };
 }
 ANZEIGE ? anzeigen() : einrichten();
 </script>

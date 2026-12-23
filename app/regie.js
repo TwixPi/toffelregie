@@ -288,7 +288,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
   }
 
   // ---------- Meldungen aus OBS (nur von der Datei auf Toffels PC)
-  const B = { da: false, zeit: 0, art: '', quellen: [], lage: '', datei: 0, hoch: false, hochda: [] };
+  const B = { da: false, zeit: 0, art: '', quellen: [], lage: '', datei: 0, hoch: false, hochda: [], nurbar: false };
   // Liefert, ob sich etwas geändert hat
   function gemeldet(d) {
     if (!d || typeof d !== 'object') return false;
@@ -302,6 +302,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     B.lage = ['da', 'weg', 'passwort', 'ohne', 'leinwand'].includes(d.lage) ? d.lage : 'weg';
     B.da = B.lage === 'da';
     B.hoch = B.da && d.hoch === true;
+    B.nurbar = B.da && d.mitspiel === false;
     B.hochda = Array.isArray(d.hochda) ? d.hochda.slice(0, 20).map(String) : [];
     if (d.frei && typeof d.frei === 'object') freigabe(d.frei);
     const ids = ['avatar', 'spiel', ...Z.frei.alerts.map((a) => a.id)];
@@ -398,7 +399,8 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     B.art = a;
     if (a === alt) return;
     clearTimeout(zt);
-    if (alt !== 'bar' || a !== 'spiel' || !Z.zufall.an) return;
+    // Ist nur die Bar eingebaut, heißt alles andere „spielt gerade“
+    if (alt !== 'bar' || !(a === 'spiel' || (B.da && B.nurbar)) || !Z.zufall.an) return;
     zt = setTimeout(
       () => {
         const l = imTopf().filter((id) => id !== Z.kulisse);
@@ -940,7 +942,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
 
   // prettier-ignore
   return {
-    nachholen, timerAb, Z, B, TUN, FEST, SCHIRM, ki, szenen, HOCH, notiere, merke, schreibe, gemeldet, obsWeg, weiter, stelleBar, aktive, alleBars, barvoll, kulisse,
+    nachholen, timerAb, Z, B, TUN, FEST, SCHIRM, ki, szenen, HOCH, DATEIFASSUNG, notiere, merke, schreibe, gemeldet, obsWeg, weiter, stelleBar, aktive, alleBars, barvoll, kulisse,
     vorgabe, tafel, zone, barNeu, barTausch, eigen, einblendung, dashboard,
   };
 };

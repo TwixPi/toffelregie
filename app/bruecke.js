@@ -47,6 +47,8 @@ if (window.parent !== window && document.body.dataset.ansicht === 'aufzug') {
 
   // Was der Aufzug (fahrt.js) braucht
   window.obsProgramm = () => (da ? frage_('programm') : Promise.resolve(null)); // 'bar', 'spiel' oder ''
+  // Ist nur die Bar-Ansicht eingebaut? Ältere Dateien sagen dazu nichts, die hatten immer beides
+  window.obsNurBar = () => da && lage.mitspiel === false;
   window.obsStell = async (id) => (da && (await frage_('gibt', { id })) ? (b) => bitte('stell', { ort: 'bar', boxen: [{ ...b, id }] }) : null);
   window.obsRuhig = () => (da ? frage_('ruhig', {}, 4000) : Promise.resolve());
   window.obsVorzeichnen = async (tun) => {
