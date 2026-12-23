@@ -368,6 +368,14 @@ async function runter(f, s) {
     frage('hinten', 'innen', { ein: false }),
   ]);
 }
+// Hochkant fährt ein eigener Aufzug (unten). Beide gehen zusammen auf: Wer zuerst fertig ist, wartet auf den anderen, aber nie lange
+let treff = null,
+  hochfaehrt = false;
+async function treffen() {
+  for (let i = 0; i < 120 && hochfaehrt && !treff; i++) await warte(10);
+  if (treff) treff(true);
+  treff = null;
+}
 async function fahre() {
   fahrend = true;
   ruf('alle', 'lebt');
@@ -405,6 +413,7 @@ async function fahre() {
         continue;
       }
       vh = vorhang(name(z0));
+      ruf('hoch', 'hochlos');
       await warte(90);
       await vh.zu();
       let s;
@@ -436,6 +445,8 @@ async function fahre() {
           await runter(f, s);
         }
         if (ziel) continue;
+        await treffen();
+        if (ziel) continue;
         break;
       }
       await vh.auf();
@@ -454,6 +465,7 @@ async function fahre() {
   }
   clearInterval(puls);
   fahrend = false;
+  if (treff) treff(true);
   if (ziel) fahre();
   else if (selbstneu) location.reload();
 }
@@ -472,11 +484,16 @@ async function neuLaden() {
 // Welche Plätze das sind, erfährt „hoch“ nie: Es ruft nur „in den Korb“ und „an den Platz“
 let hsteht = null,
   hziel = null,
+  harbeit = null, // wohin die Fahrt gerade geht. Ohne das löste jede Meldung vom Server unterwegs dieselbe Fahrt noch mal aus
+  hlos = 0,
   hfaehrt = false;
 function hochStand(s) {
   const z = zeichen(s.hochbar);
   if (hsteht === null) return void (hsteht = z);
-  if (z === (hziel ? zeichen(hziel.hochbar) : hsteht)) return;
+  if (z === (hziel ? zeichen(hziel.hochbar) : harbeit === null ? hsteht : harbeit)) {
+    if (hziel) hziel = s;
+    return;
+  }
   hziel = s;
   if (!hfaehrt) hochFahrt();
 }
@@ -486,25 +503,31 @@ async function hochFahrt() {
     beide = (was, d, ms) => Promise.all([frage('hoch', was, d, ms), frage('hochhinten', was, d, ms)]),
     platz = () => frage('aufzug', 'hochplatz', {}, 1500);
   ruf('hochhinten', 'lebt');
+  ruf('aufzug', 'hochunterwegs', { an: true });
   let v = null;
   try {
     while (hziel) {
       let s = hziel;
       if (!aktiv) {
         hziel = null;
+        harbeit = zeichen(s.hochbar);
         await beide('geladen', { z: zeichen(s.hochbar) }, 9000);
         await beide('tausch', { z: zeichen(s.hochbar) }, 9000);
         hsteht = zeichen(s.hochbar);
+        harbeit = null;
         await platz();
         continue;
       }
+      // Zusammen mit dem breiten Aufzug losfahren. Fährt der nicht (nur die Ansicht gewechselt, Spielszene), eben allein
+      for (let i = 0; i < 20 && Date.now() - hlos > 400; i++) await warte(10);
+      hlos = 0;
       v = vorhang(s.kulisse ? s.kulisse.name : '');
       await warte(90);
       await v.zu();
       while (hziel) {
         s = hziel;
         hziel = null;
-        const z = zeichen(s.hochbar),
+        const z = (harbeit = zeichen(s.hochbar)),
           tief = 620; // so weit unter der Luke, dass auch ein großer Avatar ganz weg ist
         let t1 = performance.now();
         v.name(s.kulisse ? s.kulisse.name : '');
@@ -530,7 +553,8 @@ async function hochFahrt() {
         if (laeuft) await warte(230); // oben angekommen, dann erst umbauen
         await beide('tausch', { z }, 9000);
         hsteht = z;
-        await warte(Math.max(0, PLAN.mit + 200 - (performance.now() - t1)));
+        harbeit = null;
+        await warte(Math.max(0, PLAN.mit - (performance.now() - t1)));
         if (laeuft) {
           laeuft = false;
           t1 = performance.now();
@@ -545,7 +569,7 @@ async function hochFahrt() {
         }
         await platz();
         await Promise.all([frage('hoch', 'klar', { ein: false }), frage('hochhinten', 'innen', { ein: false })]);
-        await warte(60);
+        if (!hziel) await frage('aufzug', 'hochtreff', {}, 1200);
       }
       await v.auf();
       v.weg();
@@ -559,11 +583,16 @@ async function hochFahrt() {
     platz();
   }
   clearInterval(puls);
+  ruf('aufzug', 'hochunterwegs', { an: false });
+  harbeit = null;
   hfaehrt = false;
   if (hziel) hochFahrt();
 }
+if (A === 'hoch' && !VOR) TUT.hochlos = () => (hlos = Date.now());
 if (AUFZUG && !VOR)
   Object.assign(TUT, {
+    hochunterwegs: (d) => (hochfaehrt = !!d.an),
+    hochtreff: () => (fahrend ? new Promise((r) => (treff = r)) : true),
     hochkorb: () => !!window.hochKorb && window.hochKorb(),
     hochy: (d) => window.hochY && window.hochY(Number(d.y) || 0),
     hochplatz: () => (window.hochPlatz && window.hochPlatz(), true),
