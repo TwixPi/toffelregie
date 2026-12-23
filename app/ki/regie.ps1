@@ -65,6 +65,13 @@ function Start-Obs($obs) {
   $s.WorkingDirectory = Split-Path $obs.Exe
   $s.Save()
   Start-Process explorer.exe -ArgumentList "`"$l`""
+  # Warten, bis es wirklich bereit ist
+  for ($i = 0; $i -lt 90; $i++) {
+    Start-Sleep -Milliseconds 500
+    $c = New-Object Net.Sockets.TcpClient
+    try { $c.Connect('127.0.0.1', 4455); break } catch { if ($i -gt 40 -and (Get-Process obs64 -ErrorAction SilentlyContinue) -and -not (Get-WebSocket $obs).An) { break } } finally { $c.Dispose() }
+  }
+  Start-Sleep 3
 }
 
 # ---------- Sicherung: Szenen, Profile, Einstellungen und die Freigaben der Regie. Jede Datei wird danach verglichen
@@ -113,7 +120,21 @@ function Get-Sicherungen {
     }
   }
 }
+# OBS schreibt die letzten Änderungen erst beim Schließen auf die Platte. Für den genauen Stand geht es darum kurz zu und wieder auf
+function Save-Genau($obs, $grund) {
+  if (-not $obs.Laeuft) { return (Save-Kopie $obs $grund) }
+  if ($obs.Mehrere) { Stop-Mit 'OBS ist mehrmals offen. Schließ alle bis auf eins.' }
+  $live = Test-Live $obs
+  if ($live) { Stop-Mit 'Er ist gerade live oder nimmt auf. Jetzt wird nichts verändert.' }
+  if ($null -eq $live -and -not $Ja) { Stop-Mit 'Für eine genaue Sicherung muss OBS kurz zu und wieder auf. Ob er gerade live ist, lässt sich nicht prüfen. Frag ihn, dann noch mal mit -Ja.' }
+  Close-Obs $obs
+  try { Save-Kopie $obs $grund } finally { Start-Obs $obs }
+}
+# Vor jeder Änderung. Gibt es noch kein »original«, wird das jetzt genau gemacht
 function Save-Vorher($obs, $grund) {
+  if (Test-Path -LiteralPath (Join-Path $SICHER 'original')) { Save-Kopie $obs $grund } else { Save-Genau $obs $grund }
+}
+function Save-Kopie($obs, $grund) {
   try { New-Sicherung $obs $grund } catch { Stop-Mit "Die Sicherung hat nicht geklappt, darum wurde nichts verändert: $($_.Exception.Message)" }
 }
 
@@ -277,7 +298,7 @@ try {
     'entfernen' { $s = Save-Vorher (Need-Obs) 'vor dem Entfernen'; $a = Invoke-Regie 'entfernen'; $a | Add-Member -NotePropertyName sicherung -NotePropertyValue $s.name -Force; Send-Antwort $a }
     'lage' { Send-Antwort (Get-Lage) }
     'sichern' {
-      $s = Save-Vorher (Need-Obs) 'von Hand'
+      $s = Save-Genau (Need-Obs) 'von Hand'
       Send-Antwort ([ordered]@{ ok = $true; text = "Gesichert und verglichen: $($s.dateien) Dateien. Zurück geht es mit »ZURUECK - alles wie vorher« im Ordner »Toffels Regie«."; sicherung = $s })
     }
     'sicherungen' { Send-Antwort ([ordered]@{ ok = $true; sicherungen = @(Get-Sicherungen) }) }
@@ -298,7 +319,7 @@ try {
       } elseif (-not $Ja) { Stop-Mit "Das setzt OBS auf den Stand vom $($i.zeit) zurück, OBS geht dafür kurz zu. Frag Toffel, dann noch mal mit -Ja." }
       $lief = $obs.Laeuft
       Close-Obs $obs
-      $s = Save-Vorher $obs "vor dem Zurücksetzen auf »$name«"
+      $s = Save-Kopie $obs "vor dem Zurücksetzen auf »$name«"
       $n = Copy-Teile (Join-Path $SICHER $name) $obs.Daten
       if ($lief) { Start-Obs $obs }
       Send-Antwort ([ordered]@{ ok = $true; text = "Fertig. Dein OBS ist wieder wie am $($i.zeit)." ; dateien = $n; vorherGesichertAls = $s.name })
