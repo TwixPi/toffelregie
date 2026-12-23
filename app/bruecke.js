@@ -87,7 +87,7 @@ if (window.parent !== window && document.body.dataset.ansicht === 'aufzug') {
   const imKorb = (y) => bitte('stell', { ort: 'hoch', boxen: [{ ...hoch.hochkorb, y: hoch.hochkorb.y + y * 1.3 }] });
   window.hochKorb = () => {
     if (!da || !steuere || !lage.hoch || !hoch.hochkorb) return false;
-    imKorb(480);
+    imKorb(620);
     return true;
   };
   window.hochY = (y) => hoch.hochkorb && imKorb(y);

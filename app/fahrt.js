@@ -505,8 +505,11 @@ async function hochFahrt() {
         s = hziel;
         hziel = null;
         const z = zeichen(s.hochbar),
-          t0 = performance.now();
+          tief = 620; // so weit unter der Luke, dass auch ein großer Avatar ganz weg ist
+        let t1 = performance.now();
         v.name(s.kulisse ? s.kulisse.name : '');
+        // Erst fertig laden: Das Auspacken der neuen Bar hält sonst den Avatar beim Auftauchen an
+        await beide('geladen', { z }, 9000);
         const drin = await frage('aufzug', 'hochkorb', {}, 900);
         await frage('hoch', 'klar', { ein: true });
         let laeuft = drin && (await frage('hochhinten', 'innen', { ein: true }));
@@ -514,26 +517,26 @@ async function hochFahrt() {
         if (laeuft) {
           await warte(60);
           v.luke(true);
-          const t1 = performance.now();
+          t1 = performance.now();
           const lauf = () => {
             if (!laeuft) return;
             const t = performance.now() - t1,
               u = weich(t / 190);
-            y(480 * (1 - u) + (u === 1 ? Math.sin(t / 95) * 5 : 0));
+            y(tief * (1 - u) + (u === 1 ? Math.sin(t / 95) * 5 : 0));
             setTimeout(lauf, u === 1 ? 33 : 16);
           };
           lauf();
         }
-        await beide('geladen', { z }, 9000);
+        if (laeuft) await warte(230); // oben angekommen, dann erst umbauen
         await beide('tausch', { z }, 9000);
         hsteht = z;
-        await warte(Math.max(0, PLAN.mit - (performance.now() - t0)));
+        await warte(Math.max(0, PLAN.mit + 200 - (performance.now() - t1)));
         if (laeuft) {
           laeuft = false;
-          const t1 = performance.now();
+          t1 = performance.now();
           for (let u = 0; u < 1; ) {
             u = klemm((performance.now() - t1) / 120);
-            y(480 * u * u);
+            y(tief * u * u);
             await warte(16);
           }
           v.luke(false);
