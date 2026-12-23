@@ -56,7 +56,6 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     linknr: {},
     // Virtuelle Kamera (Beta): was die Szene „Regie Kamera“ in OBS zeigt
     kamera: 'beides',
-    kamerada: false,
     // Was Toffel in seiner Datei freigegeben hat. Namen seiner OBS-Quellen stehen hier nicht, nur die Titel der Alerts
     frei: { avatar: null, spiel: false, alerts: [] },
     avatarbezug: null,
@@ -328,7 +327,6 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
     B.da = B.lage === 'da';
     B.hoch = B.da && d.hoch === true;
     B.kamera = B.da && d.kamera === true;
-    if (B.kamera) Z.kamerada = true;
     B.nurbar = B.da && d.mitspiel === false;
     B.hochda = Array.isArray(d.hochda) ? d.hochda.slice(0, 20).map(String) : [];
     if (d.frei && typeof d.frei === 'object') freigabe(d.frei);
@@ -951,7 +949,7 @@ module.exports = ({ daten, material, besitzer, kanal, helfer, helfername, lokal,
       archiv: Z.archiv.includes(id),
       gesperrt: gesperrt(id),
     })),
-    bruecke: { da: B.da, lage: B.lage, art: B.art, hoch: B.hoch, kamera: B.kamera || Z.kamerada, alteDatei: B.datei > 0 && B.datei < DATEIFASSUNG },
+    bruecke: { da: B.da, lage: B.lage, art: B.art, hoch: B.hoch, kamera: B.kamera, alteDatei: B.datei > 0 && B.datei < DATEIFASSUNG },
     ...(chef
       ? {
           frei: {

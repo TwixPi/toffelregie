@@ -119,6 +119,7 @@ label {
 }
 .kopf nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-right: auto;
 }
@@ -973,4 +974,7 @@ h2 .stand {
 }
 .bereich .klein {
   flex: 1 1 240px;
+}
+.bereich .wahl {
+  flex-wrap: wrap;
 }

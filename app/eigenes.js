@@ -3,7 +3,7 @@
 const fs = require('fs'),
   path = require('path');
 const MIT = [
-  'ansichten', 'aussehen', 'kulisse', 'kulissen', 'mitgeliefert', 'boxen', 'hochplatz', 'hochwahl', 'frei', 'avatarbezug', 'zufall', 'archiv', 'kamera', 'kamerada',
+  'ansichten', 'aussehen', 'kulisse', 'kulissen', 'mitgeliefert', 'boxen', 'hochplatz', 'hochwahl', 'frei', 'avatarbezug', 'zufall', 'archiv', 'kamera',
 ]; // prettier-ignore
 module.exports = (daten) => {
   const ORT = path.join(daten, 'eigene'),
