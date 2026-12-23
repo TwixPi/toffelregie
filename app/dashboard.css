@@ -837,6 +837,12 @@ h2 .stand {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.hgriffe .griff.toffel b {
+  max-width: none;
+}
+.hzurueck {
+  margin: 8px 0;
+}
 .hbeispiel {
   display: grid;
   place-content: center;
