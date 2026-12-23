@@ -32,7 +32,8 @@ const bilder = (n) =>
 
 // ---------- Mitmacher (Bar und Hinten): laden eine neue Bar unsichtbar und tauschen erst auf Zuruf
 let bereit = null,
-  gehoert = 0;
+  gehoert = 0,
+  haelt = ''; // auf diese Bar wird absichtlich gewartet, dann nicht selbst wechseln
 // Welche Bar diese Quelle zeigt
 const meine = (s) => (HOCHK ? s.hochbar : s.kulisse);
 function vorbereiten(s) {
@@ -62,7 +63,7 @@ function vorbereiten(s) {
   const weg = new Promise((r) => (ab = r)),
     b = (bereit = { z, n, da: Promise.race([da, weg]), s, ab });
   setTimeout(() => {
-    if (bereit === b && Date.now() - gehoert > 2500) tausche(b.z);
+    if (bereit === b && haelt !== b.z && Date.now() - gehoert > 2500) tausche(b.z);
   }, 3000);
 } // niemand hat das Sagen: dann eben selbst
 // Wartet nur, bis die neue Bar geladen ist, und ändert noch nichts
@@ -89,6 +90,7 @@ async function tausche(z) {
 }
 const TUT = {
   lebt: () => true,
+  halt: (d) => ((haelt = String(d.z)), true),
   aktiv: () => aktiv,
   tausch: (d) => tausche(d.z),
   geladen: (d) => geladen(d.z),
@@ -248,6 +250,7 @@ async function fahre() {
       // Nur die Bar-Ansicht ist eingebaut (Gameplay ist Beta) und es läuft etwas anderes: OBS zeichnet die Bar dann nicht, ein stiller Umbau blitzte beim Zurückkommen auf. Also warten, bis er wieder in der Bar ist
       if (art === '' && window.obsNurBar && window.obsNurBar()) {
         pausiert = true;
+        for (const q of ['bar', 'hinten']) ruf(q, 'halt', { z: zeichen(s0.kulisse) });
         break;
       }
       // Sieht gerade niemand die Bar, wird still umgebaut
