@@ -140,11 +140,21 @@ function ordne(teile) {
 // seit: Zeitpunkt, zu dem die Bar eingeschaltet wurde, für beide Ebenen derselbe
 // Dazu fallen WebRTC-Verbindungen weg, die sperrt der Browser sonst nicht (alles andere ins Internet sperrt schon die CSP in server.js)
 const GLEICH = `for(const n of['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','WebTransport'])try{delete window[n]}catch{}(()=>{const p=performance,n=p.now.bind(p),se=/[?&]seit=(\\d{13})/.exec(location.search),off=Math.max(0,Date.now()-(se?+se[1]:Math.floor(Date.now()/36e5)*36e5))-n(),r=requestAnimationFrame.bind(window);p.now=()=>n()+off;window.requestAnimationFrame=f=>r(t=>f(t+off));let s=20261223;Math.random=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};const da=new WeakSet,css=()=>{for(const a of document.getAnimations())if(!da.has(a)&&a.effect&&a.effect.getTiming().iterations===Infinity&&a.playState==='running'){da.add(a);a.startTime=-off}};for(const e of['DOMContentLoaded','load'])addEventListener(e,css);addEventListener('animationstart',css,true);addEventListener('loadedmetadata',e=>{const v=e.target;if(v.loop&&v.duration>0&&v.duration<1/0)v.currentTime=p.now()/1000%v.duration},true)})();`;
+// Unser Skript steht vor allem anderen, nur ein Doctype ganz am Anfang darf davor stehen. Nie nach <head> suchen: Das könnte in einem Kommentar stehen, und dann liefe es nie
+const vorn = (t, s) => {
+  const m = /^\ufeff?\s{0,200}<!doctype[^>]{0,200}>/i.exec(t.slice(0, 500));
+  return m ? m[0] + s + t.slice(m[0].length) : '<!doctype html>' + s + t;
+};
+// Ein eingebetteter Rahmen hätte sein eigenes, ungesperrtes WebRTC und könnte die IP-Adresse verraten
+const RAHMEN = /<(?:iframe|portal|fencedframe)(?=[\s/>])|<(?:frame|object|embed)(?:\s+[a-z-]+\s*=|\s*\/?>)|\bsrcdoc\b|createElement(?:NS)?\([^)]{0,80}["'`](?:iframe|frame|object|embed)["'`]|RTCPeerConnection|RTCDataChannel|WebTransport/i;
 module.exports = (ORT) => {
   fs.mkdirSync(ORT, { recursive: true });
   return {
     lege(teile, alt) {
       const { l, start } = ordne(teile);
+      for (const [n, b] of l)
+        if (/\.(html|js|mjs|svg)$/i.test(n) && RAHMEN.test(b.toString('latin1')))
+          throw `In „${n}“ steckt etwas, das Verbindungen aufbauen oder fremde Seiten einbetten kann (iframe, object, embed, srcdoc, WebRTC). Das ist in Bars verboten. Bitte rausnehmen.`;
       let plaetze = {};
       const pj = l.find(([n]) => n === 'plaetze.json');
       if (pj)
@@ -225,8 +235,6 @@ module.exports = (ORT) => {
         if (r.test(alles)) h.add(`Der Browser in OBS ist alt (Chromium 103) und kennt das nicht: ${n}.`);
       if (/(^|[^-\w])mask(-image)?\s*:/.test(alles) && !alles.includes('-webkit-mask'))
         h.add('Der Browser in OBS kennt „mask“ nur als „-webkit-mask“. Schreib beides.');
-      if (/RTCPeerConnection|<iframe|createElement\(\s*["'`]iframe/i.test(alles))
-        h.add('Bars dürfen keine Verbindungen aufbauen und nichts einbetten (RTCPeerConnection, iframe). Bitte rausnehmen.');
       return [...h].slice(0, 12);
     },
     weg(o) {
@@ -264,11 +272,7 @@ module.exports = (ORT) => {
           ebene = such.get('ebene') === 'hinten' ? 'hinten' : 'vorne';
         let t = fs.readFileSync(f, 'utf8');
         const s = `<script>window.TOFFEL={ebene:"${ebene}",stumm:${stumm}};${GLEICH}${stumm ? `(()=>{const P=HTMLMediaElement.prototype,p=P.play;P.play=function(){this.muted=true;return p.call(this)};const A=window.AudioContext;if(A){const C=function(...x){const c=new A(...x);c.suspend();c.resume=()=>Promise.resolve();return c};C.prototype=A.prototype;window.AudioContext=window.webkitAudioContext=C}})();` : ''}</script>`;
-        // Unser Skript kommt ganz nach vorn. Gesucht wird nur am Dateianfang, sonst hielte eine absichtlich verdrehte Datei den Server auf
-        const anfang = t.slice(0, 3000),
-          m = /<head[^>]{0,200}>/i.exec(anfang) || /<!doctype[^>]{0,200}>/i.exec(anfang),
-          i = m ? m.index + m[0].length : 0;
-        t = t.slice(0, i) + s + t.slice(i);
+        t = vorn(t, s);
         const b = Buffer.from(t);
         a.writeHead(200, { ...K, 'Content-Length': b.length });
         return a.end(q.method === 'HEAD' ? undefined : b);

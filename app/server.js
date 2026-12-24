@@ -439,6 +439,11 @@ const DECKTUN = {
 };
 async function deck(q, a, u, d) {
   let m;
+  // Merken, dass dieser Schlüssel wirklich in einem Plugin steckt (höchstens einmal am Tag auf die Platte)
+  if (!d.zuletzt || Date.now() - d.zuletzt > 864e5) {
+    d.zuletzt = Date.now();
+    R.merke();
+  }
   if (q.method === 'GET' && u === '/deck/strom') {
     if (decks.size >= 20) return json(a, 429, { fehler: 'Zu viele Verbindungen.' });
     const rein = () => {
@@ -761,10 +766,14 @@ async function posten(q, a, u, such, ich) {
   if (u === '/deck/plugin') {
     if (!istChef(ich)) return nix(a, 403, 'Das dürfen nur Chefs.');
     const k = 'deck_' + zufall(24);
-    // Höchstens drei je Person. Wer noch eins lädt, trennt damit sein eigenes ältestes, nie das von jemand anderem
-    const meine = Z.decks.filter((d) => d.uid === ich.id);
-    if (meine.length >= 3) Z.decks = Z.decks.filter((d) => d !== meine[0]);
-    Z.decks.push({ hash: hash(k), uid: ich.id, name: ich.name, seit: Date.now(), ...(ich.pw ? { pw: ich.pw } : {}) });
+    // Höchstens drei unbenutzte und acht insgesamt je Person, nie auf Kosten von jemand anderem
+    // Verdrängt werden zuerst Schlüssel, mit denen sich nie ein Plugin gemeldet hat. Ein eingerichtetes Stream Deck fliegt durch mehrfaches Klicken nicht raus
+    const meine = Z.decks.filter((d) => d.uid === ich.id),
+      nie = meine.filter((d) => d.zuletzt === 0),
+      still = meine.filter((d) => d.zuletzt !== 0 && ![...decks.values()].includes(d.hash)).sort((x, y) => (x.zuletzt || x.seit) - (y.zuletzt || y.seit)),
+      weg = nie.length >= 3 ? nie[0] : meine.length >= 8 ? still[0] || nie[0] || meine[0] : null;
+    if (weg) Z.decks = Z.decks.filter((d) => d !== weg);
+    Z.decks.push({ hash: hash(k), uid: ich.id, name: ich.name, seit: Date.now(), zuletzt: 0, ...(ich.pw ? { pw: ich.pw } : {}) });
     const b = DECK.paket(BASIS, k, ++Z.decknr, path.join(MATERIAL, 'deck'));
     notiere(ich.imProtokoll, 'Stream-Deck-Plugin heruntergeladen');
     anAlle();

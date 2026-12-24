@@ -107,24 +107,71 @@ function Start-Obs($obs) {
 }
 
 # ---------- Sicherung: Szenen, Profile, Einstellungen und die Freigaben der Regie. Jede Datei wird danach verglichen
+# Der Stream-Schlüssel (service.json) und die Zugänge verbundener Konten (Token in basic.ini) kommen nie mit. Beim Zurückspielen bleiben die aktuellen stehen
 $TEILE = 'basic', 'global.ini', 'user.ini', 'plugin_config\obs-websocket'
+$GEHEIM = '(?mi)^([^\S\r\n]*[^=\r\n\[;#]*token[^=\r\n]*)=([^\r\n]*)'
 function Get-Teile($wurzel) {
   foreach ($t in $TEILE) {
     $p = Join-Path $wurzel $t
-    if (Test-Path -LiteralPath $p) { Get-ChildItem -LiteralPath $p -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($wurzel.TrimEnd('\').Length + 1) } }
+    if (Test-Path -LiteralPath $p) { Get-ChildItem -LiteralPath $p -Recurse -File -Force | Where-Object { $_.Name -notlike 'service.json*' } | ForEach-Object { $_.FullName.Substring($wurzel.TrimEnd('\').Length + 1) } }
   }
 }
-function Copy-Teile($von, $nach) {
+function Read-Abschnitte([string]$text) {
+  $w = @{}; $a = ''
+  foreach ($z in $text -split '\r?\n') { if ($z -match '^\s*\[(.+)\]') { $a = $Matches[1] } elseif ($z -match '^\s*([^=;#]+)=(.*)$') { $w["$a|$($Matches[1].Trim())"] = $Matches[2] } }
+  $w
+}
+# basic.ini ohne Zugänge. Mit -Jetzt stehen dort die Werte, die gerade in OBS gelten, was es dort nicht gibt, fällt weg
+function Convert-Profil([string]$text, $jetzt) {
+  if ($null -eq $jetzt) { return [regex]::Replace($text, $GEHEIM, '$1=') }
+  $a = ''
+  $l = foreach ($z in $text -split '(?<=\n)') {
+    if ($z -match '^\s*\[(.+)\]') { $a = $Matches[1] }
+    $m = [regex]::Match($z, $GEHEIM)
+    if (-not $m.Success) { $z; continue }
+    $k = "$a|$($m.Groups[1].Value.Trim())"
+    if ($jetzt.ContainsKey($k)) { $m.Groups[1].Value + '=' + $jetzt[$k] + ($z -replace '^[^\r\n]*', '') }
+  }
+  -join $l
+}
+function Copy-Teile($von, $nach, [switch]$Zurueck) {
   $l = @(Get-Teile $von)
+  $anders = @{}
   foreach ($f in $l) {
     $z = Join-Path $nach $f
     [void](New-Item -ItemType Directory -Force (Split-Path $z))
-    Copy-Item -LiteralPath (Join-Path $von $f) -Destination $z -Force
+    if ($f -like 'basic\profiles\*\basic.ini*') {
+      $da = @{}
+      if ($Zurueck -and (Test-Path -LiteralPath $z)) { $da = Read-Abschnitte ([IO.File]::ReadAllText($z)) }
+      $roh = [IO.File]::ReadAllBytes((Join-Path $von $f))
+      $bom = $roh.Length -ge 3 -and $roh[0] -eq 239 -and $roh[1] -eq 187 -and $roh[2] -eq 191
+      $t = Convert-Profil ([IO.File]::ReadAllText((Join-Path $von $f))) $(if ($Zurueck) { $da } else { $null })
+      [IO.File]::WriteAllText($z, $t, (New-Object Text.UTF8Encoding $bom))
+      if ([IO.File]::ReadAllText($z) -cne $t) { throw "Die Kopie von $f stimmt nicht." }
+      $anders[$f] = 1
+    } else { Copy-Item -LiteralPath (Join-Path $von $f) -Destination $z -Force }
   }
   foreach ($f in $l) {
+    if ($anders[$f]) { continue }
     if ((Get-FileHash -LiteralPath (Join-Path $von $f)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $nach $f)).Hash) { throw "Die Kopie von $f stimmt nicht mit dem Original überein." }
   }
   $l.Count
+}
+# Behalten werden »original« und die letzten zehn. Aus älteren Sicherungen dieses Skripts kommen Stream-Schlüssel und Zugänge nachträglich heraus
+function Clear-Alte {
+  $alle = @(Get-ChildItem -LiteralPath $SICHER -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'info.json') })
+  $alle | Where-Object { $_.Name -match '^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d$' } | Sort-Object Name -Descending | Select-Object -Skip 10 | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -Confirm:$false }
+  foreach ($o in $alle) {
+    $p = Join-Path $o.FullName 'basic\profiles'
+    if (-not (Test-Path -LiteralPath $p)) { continue }
+    foreach ($f in Get-ChildItem -LiteralPath $p -Recurse -File -Force) {
+      if ($f.Name -like 'service.json*') { Remove-Item -LiteralPath $f.FullName -Force -Confirm:$false }
+      elseif ($f.Name -like 'basic.ini*') {
+        $t = [IO.File]::ReadAllText($f.FullName); $n = Convert-Profil $t $null
+        if ($n -cne $t) { [IO.File]::WriteAllText($f.FullName, $n, (New-Object Text.UTF8Encoding $false)) }
+      }
+    }
+  }
 }
 function New-Sicherung($obs, [string]$grund) {
   $szenen = Join-Path $obs.Daten 'basic\scenes'
@@ -142,6 +189,7 @@ function New-Sicherung($obs, [string]$grund) {
   Rename-Item -LiteralPath $tmp -NewName $name
   # Zurück per Doppelklick, ohne KI
   [IO.File]::WriteAllText((Join-Path $ORT 'ZURUECK - alles wie vorher.cmd'), "@echo off`r`nchcp 65001 >nul`r`ntitle Toffels Regie: zurueck`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0regie.ps1`" zurueck -Frag`r`necho.`r`npause`r`n", (New-Object Text.ASCIIEncoding))
+  Clear-Alte
   [ordered]@{ name = $name; ordner = $ziel; dateien = $n; szenensammlungen = $l }
 }
 function Get-Sicherungen {
@@ -359,9 +407,9 @@ try {
       $lief = $obs.Laeuft
       Close-Obs $obs
       $s = Save-Kopie $obs "vor dem Zurücksetzen auf »$name«"
-      $n = Copy-Teile (Join-Path $SICHER $name) $obs.Daten
+      $n = Copy-Teile (Join-Path $SICHER $name) $obs.Daten -Zurueck
       if ($lief) { Start-Obs $obs }
-      Send-Antwort ([ordered]@{ ok = $true; text = "Fertig. Dein OBS ist wieder wie am $($i.zeit)." ; dateien = $n; vorherGesichertAls = $s.name })
+      Send-Antwort ([ordered]@{ ok = $true; text = "Fertig. Dein OBS ist wieder wie am $($i.zeit). Stream-Schlüssel und verbundene Konten sind geblieben, wie sie waren." ; dateien = $n; vorherGesichertAls = $s.name })
     }
     default { Send-Antwort ([ordered]@{ ok = $true; text = "Befehle: pruefen, verbinden, uebersicht, einbauen, messen, lage, hochkant, sichern, sicherungen, zurueck, entfernen, websocket-an, obs-starten. Erklärung: $ADRESSE/ki" }) }
   }

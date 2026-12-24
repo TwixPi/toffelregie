@@ -3,7 +3,8 @@
 const anleitung = (kanal) => `Du baust animierte Hintergrundszenen ("Bars") für den Twitch-Stream von ${kanal} ("Toffel").
 
 SO MUSS DIE SZENE SEIN
-- Eine HTML-Datei (index.html) oder ein ZIP mit index.html und allen Bildern, Tönen und Schriften. Alles liegt bei, nichts aus dem Internet nachladen. Das ist gesperrt, ebenso iframes, Cookies und localStorage.
+- Eine HTML-Datei (index.html) oder ein ZIP mit index.html und allen Bildern, Tönen und Schriften. Alles liegt bei, nichts aus dem Internet nachladen. Das ist gesperrt, ebenso Cookies und localStorage. iframe, object, embed, srcdoc und WebRTC werden abgelehnt.
+- Nichts darf blitzen: höchstens drei Helligkeitssprünge je Sekunde, besser gar keine harten. Kein Stroboskop, keine zuckenden Neonröhren. Das kann bei Zuschauern Anfälle auslösen, und es nervt.
 - Feste Größe 1920 x 1080 Pixel, body ohne Rand, nichts darf scrollen.
 - Alles animiert: zum Beispiel Wellen, Lichter, Rauch, Schnee. Ruhig bleiben, es läuft stundenlang neben einem Spiel. Canvas oder CSS, höchstens 30 Bilder pro Sekunde, wenig Rechenlast.
 - Die Seite läuft zweimal gleichzeitig, einmal als Vordergrund und einmal als Hintergrund. Beide müssen gleich aussehen: Bewegung immer aus der Zeit berechnen (performance.now, Zeit aus requestAnimationFrame oder endlose CSS-Animation), nie pro Bild hochzählen. Der Server gibt beiden Seiten dieselbe Uhr und denselben Zufall (Math.random), darum startet performance.now() nicht bei null.
