@@ -36,7 +36,7 @@ class Obs:
         if a=='GetSceneList' and d.get('canvasUuid'):return dict(currentProgramSceneName=None,scenes=[dict(sceneName=n[2:],sceneUuid='u-'+n) for n in s.S if n[:2]=='H|'])
         if a=='GetSceneList':return dict(currentProgramSceneName=s.programm,scenes=[dict(sceneName=n,sceneUuid='u-'+n) for n in s.S if n not in s.gruppen and n[:2]!='H|'])
         if a=='GetCurrentProgramScene':return dict(currentProgramSceneName=s.programm)
-        if a in('GetSceneItemList','GetGroupSceneItemList'):return dict(sceneItems=[dict(sceneItemId=i['sceneItemId'],sourceName=i['sourceName'],sourceUuid='u-'+i['sourceName'],sceneItemEnabled=i['sceneItemEnabled'],sceneItemIndex=k,isGroup=i['sourceName'] in s.gruppen,sourceType='OBS_SOURCE_TYPE_SCENE' if i['sourceName'] in s.S else 'OBS_SOURCE_TYPE_INPUT',sceneItemTransform=s.tr(i)) for k,i in enumerate(s.S[z])])
+        if a in('GetSceneItemList','GetGroupSceneItemList'):return dict(sceneItems=[dict(sceneItemId=i['sceneItemId'],sourceName=i['sourceName'],sourceUuid='u-'+i['sourceName'],sceneItemEnabled=i['sceneItemEnabled'],sceneItemIndex=k,inputKind='browser_source' if i['sourceName'].startswith(('Alert','Regie')) and i['sourceName'] in s.inputs else None,isGroup=i['sourceName'] in s.gruppen,sourceType='OBS_SOURCE_TYPE_SCENE' if i['sourceName'] in s.S else 'OBS_SOURCE_TYPE_INPUT',sceneItemTransform=s.tr(i)) for k,i in enumerate(s.S[z])])
         if a=='GetSceneItemTransform':return dict(sceneItemTransform=s.tr(I()))
         if a=='CreateScene':assert z not in s.S;s.S[z]=[];return {}
         if a=='RemoveScene':del s.S[z];return {}
@@ -45,7 +45,7 @@ class Obs:
         if a=='SetSceneItemEnabled':I()['sceneItemEnabled']=d['sceneItemEnabled'];return {}
         if a=='SetSceneItemIndex':
             i=I();s.S[z].remove(i);s.S[z].insert(d['sceneItemIndex'],i);return {}
-        if a=='CreateSceneItem' and d.get('sourceUuid'):assert z[:2]=='H|' and d['sourceUuid'][2:] in s.inputs;return dict(sceneItemId=s.rein(z,d['sourceUuid'][2:]))
+        if a=='CreateSceneItem' and d.get('sourceUuid'):assert d['sourceUuid'][2:] in s.inputs;return dict(sceneItemId=s.rein(z,d['sourceUuid'][2:]))
         if a=='CreateSceneItem':return dict(sceneItemId=s.rein(z,d['sourceName'])) if d['sourceName'] in s.inputs else 1/0
         if a=='RemoveSceneItem':   # wie OBS: Eine Quelle, die in keiner Szene mehr liegt, verschwindet ganz
             i=I();s.S[z].remove(i);n=i['sourceName']
@@ -98,6 +98,15 @@ def einrichten(c):
     i=o.find('Bar','Regie Bar');i['sceneItemEnabled']=False;i['t'].update(positionX=300.,scaleX=.4);o.rein('Bar','Regie Bar');o.inputs['Regie Bar 2']={};o.rein('Pause','Regie Bar 2');m=baue(g,alerts=['Alert']);i=o.find('Bar','Regie Bar');ok('ausgeblendet, verschoben, doppelt, kopiert: Einbauen repariert alles',i['sceneItemEnabled'] and i['t']['positionX']==0 and i['t']['scaleX']==1 and o.folge('Bar')==RICHTIG and o.folge('Pause')==['Bild'],o.S)
     g.click('button:text-is("Aus OBS entfernen")');warte(g,lambda:'sind weg' in st(g));ok('Entfernen lässt nur die eigenen Sachen stehen',sorted(o.inputs)==['Alert','Bild','Cam','Game'] and o.folge('Bar')==['Game','Cam','Alert'] and not o.daten.get('toffels_regie'),o.S);ok('keine Fehler in der Seite',not g.fehler,g.fehler);g.close()
     o=Obs({'Spiel':['Game','Cam','Alert'],'Bar':['Game','Cam','Alert']});g=seite(c,o);verbinde(g);baue(g,bar='Spiel',spiel='Bar');m=baue(g,bar='Bar',spiel='Spiel');ok('vertauschte Szenen lassen sich korrigieren',o.folge('Spiel')==['Game','Cam','Alert','Regie Gameplay','Regie Aufzug'] and o.folge('Bar')[:4]==['Game','Regie Hinten','Cam','Regie Bar'],(m,o.folge('Spiel'),o.folge('Bar')));g.close()
+    # ---------- Kein Alert doppelt, keiner lädt neu
+    HAKEN=dict(shutdown=False,restart_when_active=False)
+    o=Obs({'Bar':['Game','Cam','Alert'],'Spiel':['Game'],'Pause':['Bild'],'Start':['Alert','Bild']});o.inputs['Alert'].update(shutdown=True,restart_when_active=True,url='geheim');o.find('Bar','Alert')['t'].update(positionX=70.,scaleX=.5,cropTop=12);g=seite(c,o);verbinde(g);m=baue(g,alerts=['Alert'])
+    ok('Alert lädt nie neu, seine Adresse bleibt',o.inputs['Alert']==HAKEN|{'url':'geheim'} and 'GetInputSettings' not in o.rufe,o.inputs['Alert']);x=o.find('Spiel','Alert')
+    ok('fehlt der Alert im Gameplay, kommt dieselbe Quelle dazu, gleich gestellt',m.startswith('Eingebaut') and 'Achtung' not in m and o.folge('Spiel')==['Game','Regie Gameplay','Alert','Regie Aufzug'] and x['t']==o.find('Bar','Alert')['t'],(m,o.S['Spiel']))
+    w=g.locator('section:has(h2:text-is("Damit kein Alert doppelt kommt"))');ok('Seite nennt die Szenen, in denen er noch fehlt',w.is_visible() and [i.get_attribute('value') for i in w.locator('input').all()]==['Pause'],w.inner_text())
+    w.locator('input').check();w.locator('button').click();warte(g,lambda:st(g).startswith(('Fertig','Das hat')));ok('und legt ihn dort dazu',o.folge('Pause')==['Bild','Alert'] and w.is_hidden(),(st(g),o.S['Pause']))
+    r=g.evaluate("(async()=>{const l=[];for(const [a,d] of [['SetInputSettings',{inputName:'Alert',inputSettings:{url:'x'},overlay:true}],['SetInputSettings',{inputName:'Alert',inputSettings:{shutdown:false,restart_when_active:false}}],['SetInputSettings',{inputName:'Alert',inputSettings:{shutdown:false,restart_when_active:false,url:'x'},overlay:true}],['SetInputSettings',{inputName:'Bild',inputSettings:{shutdown:false,restart_when_active:false},overlay:true}],['CreateSceneItem',{sceneName:'Pause',sourceUuid:'u-Alert'}],['CreateSceneItem',{sceneName:'Pause',sourceName:'Alert'}]])l.push(await o.frag(a,d).then(()=>'DURCH',()=>'nein'));return l})()");ok('mehr als diese zwei Haken geht nicht',set(r)=={'nein'} and o.inputs['Alert']['url']=='geheim',r);ok('keine Fehler bei den Alerts',not g.fehler,g.fehler);g.close()
+    o=Obs({'Bar':['Game','Cam','Alert'],'Spiel':['Game','Alert Kopie']});g=seite(c,o);verbinde(g);m=baue(g,alerts=['Alert']);ok('liegt im Gameplay eine eigene Kopie, warnt er und legt nichts dazu','Achtung' in m and 'Alert Kopie' in m and o.find('Spiel','Alert') is None,m);g.close()
 def gruppen(c):
     o=Obs({'Bar':['Game',('Gr',['Alert']),('Figur',['Cam','Licht'])],'Spiel':['Game']});g=seite(c,o);verbinde(g);m=baue(g,alerts=['Alert']);ok('Avatar und Alert in Gruppen: Gruppe wird einsortiert',m.startswith('Eingebaut') and o.folge('Bar')==['Game','Regie Hinten','Figur','Regie Bar','Gr','Regie Aufzug'],(m,o.S));g.close()
     o=Obs({'Bar':[('Alles',['Game','Cam'])],'Spiel':['Game']});g=seite(c,o);verbinde(g);m=baue(g);ok('alles in einer Gruppe: sagt, was zu tun ist, und ändert nichts','zusammen in einer Gruppe' in m and o.folge('Bar')==['Alles'],m);g.close()
@@ -179,6 +188,7 @@ def ki(c):
     v=copy.deepcopy(o.S);l=[ruf(o,'einbauen',bar='Gibtsnicht'),ruf(o,'einbauen',bar='Bar',avatar='Nö'),ruf(o,'einbauen',bar='Bar',alerts=['Weg']),ruf(o,'hochkant',szene='x'),ruf(o,'messen',was='Alert'),ruf(o,'constructor')];ok('falsche Namen: klare Ansage, nichts verändert',all(not r['ok'] and r['text'] for r in l) and o.S==v,l)
     o.live=True;r=ruf(o,'einbauen',bar='Bar');ok('live: rührt nichts an',not r['ok'] and 'live' in r['text'] and o.S==v,r);r=ruf(o,'live',link='');ok('live lässt sich auch ohne Regie-Link prüfen',r=={'ok':True,'text':'','live':True},r);o.live=False
     o.falsch=True;r=ruf(o,'uebersicht');ok('falsches Passwort: sagt es',not r['ok'] and 'Passwort' in r['text'],r);o.falsch=False
+    r=ruf(o,'einbauen',bar='Bar',avatar='Cam',bildschirm='Game',alerts=['Alert']);ok('Übersicht nennt Szenen ohne Alert',r['alertsFehlenIn']==[{'szene':'Pause','alerts':['Alert']}],r.get('alertsFehlenIn'));r=ruf(o,'alerts',szenen=['constructor']);ok('Alerts: unbekannte Szene',not r['ok'],r);r=ruf(o,'alerts',szenen=['Pause']);ok('Alerts dazulegen über die KI',r['ok'] and r['alertsFehlenIn']==[] and o.folge('Pause')==['Bild','Alert'],r)
     r=ruf(o,'entfernen');ok('Entfernen',r['ok'] and not [n for n in o.inputs if n.startswith('Regie')],r)
 with sync_playwright() as p:
     b=p.chromium.launch(channel='msedge',headless=True)

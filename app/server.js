@@ -381,7 +381,8 @@ const insBild = (n, d) => kerne.forEach((k) => k.obs.forEach((o) => sende(o.a, n
 function chatRein(m) {
   Object.assign(m, { abz: icons.abzeichen(m.abz), mehr: icons.mehr(m.text), zeit: Date.now() });
   chat.push(m);
-  if (chat.length > 60) chat.shift();
+  // Mindestens die letzte Minute behalten: Bei einer Flut käme sonst manches nie ins Bild, und Gelöschtes ließe sich dort nicht mehr wegnehmen
+  while (chat.length > 60 && (chat.length > 3000 || Date.now() - chat[0].zeit > 60000)) chat.shift();
   insDash('chat', m);
   setTimeout(() => chat.includes(m) && insBild('chat', m), VERZUG);
 }
@@ -667,7 +668,7 @@ async function einblendungsweg(q, a, u, such) {
         o.darf = darf;
         if (darf && !k.steuert) uebernimm(k, o);
         else sende(a, 'rolle', { steuert: false });
-        sende(a, 'chatalt', chat.filter((m) => Date.now() - m.zeit > VERZUG).slice(-15));
+        sende(a, 'chatalt', chat.filter((m) => Date.now() - m.zeit > VERZUG).slice(-60));
         anAlle();
       },
       () => {
@@ -987,7 +988,7 @@ async function antworte(q, a) {
       () => {
         dash.add(d);
         anAlle();
-        sende(a, 'chatalt', chat);
+        sende(a, 'chatalt', chat.slice(-60));
       },
       () => {
         dash.delete(d);

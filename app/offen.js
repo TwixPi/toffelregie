@@ -40,6 +40,7 @@ module.exports = ({ kopf, esc, pfad, basis, betreiber, quelle, cloudflare }) => 
 <ul>
 <li>Quellen verschieben, zuschneiden und in der Größe ändern, und zwar nur die, die du in ihr freigibst. Hast du deinen Avatar in OBS selbst zugeschnitten, bleibt das Weggeschnittene immer weg.</li>
 <li>Eigene Quellen mit dem Namen „Regie …“ anlegen und wieder entfernen, und beim Einrichten die Reihenfolge von ihnen, Avatar und Alerts richtig stellen.</li>
+<li>Bei freigegebenen Alerts zwei Haken herausnehmen („herunterfahren, wenn nicht sichtbar“ und „neu laden, wenn die Szene aktiv wird“) und dieselben Alerts beim Einrichten in deine Gameplay-Szene und in Szenen legen, die du dafür anhakst. So kommt kein Alert doppelt. Gelesen wird dabei nichts.</li>
 <li>Auf Wunsch eine eigene Szene „Regie Kamera“ für die virtuelle Kamera anlegen (Beta). Darin liegen deine Bar-Szene und deine Hochkant-Szene, die Regie stellt nur ein, welche davon man dort sieht. Ob die virtuelle Kamera läuft, entscheidest allein du in OBS.</li>
 <li>Ihre eigenen zwei Bar-Quellen eine Sekunde lang unsichtbar neben das Bild deiner Gameplay-Szene legen, wenn die Bar wechselt, während du spielst. Sonst sähe man beim Umschalten kurz die alte Bar.</li>
 <li>Sehen, welche Szene gerade läuft und welche Quellen in deinen Szenen liegen. Das braucht sie, um die freigegebenen zu finden.</li>

@@ -9,7 +9,7 @@
 param(
   [Parameter(Position = 0)][string]$Tat = 'hilfe',
   [string]$Code, [string]$Bar, [string]$Spiel, [string]$Avatar, [string]$Bildschirm, [string]$Alerts,
-  [string]$Was, [string]$Szene, [string]$Stand, [switch]$Ja, [switch]$Frag
+  [string]$Was, [string]$Szene, [string]$Szenen, [string]$Stand, [switch]$Ja, [switch]$Frag
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -323,6 +323,13 @@ try {
       if (-not $Szene) { Stop-Mit 'Es fehlt -Szene, die Szene bei Aitum Vertical.' }
       $s = Save-Vorher (Need-Obs) 'vor dem Hochkant-Einbau'
       $a = Invoke-Regie 'hochkant' @{ szene = $Szene }
+      $a | Add-Member -NotePropertyName sicherung -NotePropertyValue $s.name -Force
+      Send-Antwort $a
+    }
+    'alerts' {
+      if (-not $Szenen) { Stop-Mit 'Es fehlt -Szenen, die Szenen mit senkrechtem Strich getrennt.' }
+      $s = Save-Vorher (Need-Obs) 'vor dem Dazulegen der Alerts'
+      $a = Invoke-Regie 'alerts' @{ szenen = @($Szenen -split '\\?\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
       $a | Add-Member -NotePropertyName sicherung -NotePropertyValue $s.name -Force
       Send-Antwort $a
     }

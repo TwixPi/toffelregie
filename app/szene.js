@@ -38,14 +38,139 @@ addEventListener('message', (e) => {
 for (const n of ['chat', 'timer']) T[n] = el('div', 't ' + n + ' weg');
 const tz = el('div', 'zahl f1', T.timer),
   tt = el('div', 'titel eine f2', T.timer);
-function chatRein(m) {
-  const d = el('div', 'z', T.chat);
+// ---------- Chat. Läuft immer mit, auch wenn OBS die Quelle gerade nicht zeigt: Dann kommt alles sofort und ohne Bewegung an seinen Platz.
+// Sieht man ihn, gleitet jede Nachricht von unten herein und blendet dabei auf. Bei einer Flut läuft er zügig durch, statt zu springen
+const cl = el('div', 'lauf', T.chat);
+let cq = [], // wartet noch: {m, d, fertig}
+  cr = 0, // so viele Pixel stehen unten noch über
+  ct = 0, // letztes gezeichnetes Bild
+  cb = 0; // läuft die Bewegung?
+const CTEMPO = 1500; // höchstens so viele Pixel je Sekunde
+function chatBau(m) {
+  const d = document.createElement('div');
+  d.className = 'z';
   d.dataset.id = m.id;
   chatKopf(d, m);
   d.append(': ');
   chatInhalt(d, m);
-  while (T.chat.children.length > 18) T.chat.firstChild.remove();
+  return d;
 }
+// Was oben aus dem Kasten gelaufen ist, kommt weg
+function chatKuerze() {
+  const n = () => cl.children.length;
+  while (n() > 150 || (n() > 18 && cl.offsetHeight - cr - cl.firstChild.offsetHeight > T.chat.clientHeight)) cl.firstChild.remove();
+}
+// Alles Wartende sofort hinstellen, ohne Bewegung. Von Hunderten passen ohnehin nur die letzten ins Bild
+function chatSofort() {
+  for (const { d } of cq.slice(-60)) cl.append(d);
+  cq = [];
+  cr = 0;
+  cl.style.transform = '';
+  for (const e of cl.children) e.style.opacity = '';
+  chatKuerze();
+}
+function chatRein(m) {
+  const x = { m, d: chatBau(m), fertig: false },
+    b = [...x.d.querySelectorAll('img')].filter((i) => !i.complete);
+  cq.push(x);
+  if (cq.length > 1000) cq.splice(0, cq.length - 1000);
+  // Steht die Seite (OBS zeichnet sie nicht) oder ist der Chat aus, wird nichts aufgestaut
+  if (document.hidden || !sichtbar.chat) {
+    cb = 0;
+    return chatSofort();
+  }
+  if (cb && performance.now() - ct > 1000) return chatSofort(); // cb bleibt stehen: Das nächste Bild merkt, dass es eine Pause gab
+  // Erst zeigen, wenn die Emotes da sind, sonst springt die Zeile um. Höchstens 1,5 s warten
+  if (!b.length) x.fertig = true;
+  else {
+    let n = b.length;
+    for (const i of b) i.onload = i.onerror = () => --n || (x.fertig = true);
+    setTimeout(() => (x.fertig = true), 1500);
+  }
+  if (!cb) {
+    const id = (cb = Math.random());
+    ct = performance.now();
+    requestAnimationFrame(() => chatBild(id));
+  }
+}
+function chatBild(id) {
+  if (!cb || id !== cb) return;
+  const t = performance.now(),
+    dt = (t - ct) / 1000;
+  ct = t;
+  if (dt > 1) {
+    cb = 0;
+    return chatSofort(); // die Quelle war weg: nichts nachholen
+  }
+  const H = T.chat.clientHeight || 1;
+  while (cq.length && cq[0].fertig && cr < H) {
+    const d = cq.shift().d;
+    d.style.opacity = 0;
+    cl.append(d);
+    cr += d.offsetHeight;
+  }
+  if (cr > 0) {
+    const l = cl.lastChild,
+      ueber = l ? l.offsetHeight - H + 30 : 0;
+    // Passt eine lange Nachricht nicht ganz hinein, läuft ihr Rest zum Mitlesen langsam durch, solange niemand wartet
+    const tempo = !cq.length && ueber > 0 && cr <= ueber ? 60 : Math.max(50, Math.min(CTEMPO, (cr + cq.length * 30) * 6));
+    cr = Math.max(0, cr - tempo * Math.min(dt, 0.1));
+    cl.style.transform = cr ? `translateY(${cr}px)` : '';
+    let unten = cr; // so weit liegt die Unterkante dieser Nachricht unter dem Kasten
+    for (let e = cl.lastChild; e; e = e.previousSibling) {
+      const h = e.offsetHeight,
+        o = klemm((h - unten) / Math.min(h, 44));
+      e.style.opacity = o < 1 ? o : '';
+      unten -= h;
+      if (unten <= 0) {
+        for (let v = e.previousSibling; v && v.style.opacity; v = v.previousSibling) v.style.opacity = '';
+        break;
+      }
+    }
+    chatKuerze();
+  }
+  if (cr > 0 || cq.length) requestAnimationFrame(() => chatBild(id));
+  else cb = 0;
+}
+function chatWeg(id) {
+  cq = cq.filter((x) => x.m.id !== id);
+  let unten = cr;
+  for (const e of [...cl.children].reverse()) {
+    const h = e.offsetHeight;
+    if (e.dataset.id === id) {
+      if (unten > 0) cr = Math.max(0, cr - Math.min(h, unten));
+      e.remove();
+      cl.style.transform = cr ? `translateY(${cr}px)` : '';
+    }
+    unten -= h;
+  }
+}
+// Nach einer kurzen Unterbrechung nur ergänzen, was fehlt. Was der Server nicht mehr kennt, wurde vielleicht gelöscht und geht
+function chatAlt(l) {
+  const kennt = new Set(l.map((m) => m.id)),
+    da = [...cl.children].map((e) => e.dataset.id).concat(cq.map((x) => x.m.id));
+  for (const id of da) if (!kennt.has(id)) chatWeg(id);
+  const letzte = l.map((m) => m.id).lastIndexOf(da.filter((id) => kennt.has(id)).pop());
+  l.slice(letzte + 1).forEach(chatRein);
+  if (letzte < 0) {
+    cb = 0;
+    chatSofort();
+  }
+}
+function chatLeer() {
+  cq = [];
+  cr = cb = 0;
+  cl.replaceChildren();
+  cl.style.transform = '';
+}
+// Kommt die Quelle ins Bild zurück, steht der Chat schon richtig und blendet weich auf
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    cb = 0;
+    chatSofort();
+    cl.style.opacity = 0;
+  } else bewege(400, (u) => (cl.style.opacity = u < 1 ? u : ''));
+});
 // Bewegungen laufen Bild für Bild über performance.now(): War die Quelle in OBS kurz ausgeblendet, geht es danach an der richtigen Stelle weiter.
 const bewege = (ms, f) =>
   new Promise((fertig) => {
@@ -345,12 +470,9 @@ const EIN = {
   chat: (m) => HINTEN || HOCHK || A === 'aufzug' || chatRein(m),
   chatalt: (l) => {
     if (HINTEN || HOCHK || A === 'aufzug') return;
-    T.chat.replaceChildren();
-    l.slice(-15).forEach(chatRein);
+    chatAlt(l);
   },
-  chatweg: (d) => {
-    for (const e of [...T.chat.children]) if (e.dataset.id === d.id) e.remove();
-  },
+  chatweg: (d) => chatWeg(d.id),
 };
 if (VOR) {
   addEventListener('message', (e) => {
@@ -409,7 +531,7 @@ if (VOR) {
     ab.abort(); // auch nach einem Fehler hier auf der Seite: sonst bliebe die alte Leitung offen und es würden immer mehr
     clearTimeout(stopp);
     // Ohne Verbindung erfahren wir nicht, was gelöscht wird. Nach 10 Sekunden darum lieber gar kein Chat im Bild
-    chatweg ||= setTimeout(() => T.chat.replaceChildren(), 10000);
+    chatweg ||= setTimeout(chatLeer, 10000);
     setTimeout(verbinde, EINZEL && Z && !Z.szene ? 30000 : 3000);
   };
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', verbinde);

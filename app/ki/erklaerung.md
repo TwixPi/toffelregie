@@ -35,11 +35,12 @@ Lauter Browserquellen, so groß wie die Leinwand, bei 0/0. Die Leinwand muss 16:
 **Reihenfolge in der Bar-Szene, von unten nach oben:** Spielbild, `Regie Hinten`, Avatar, `Regie Bar`, Alerts, `Regie Aufzug`. Daran hängt alles: Der Avatar steht zwischen Wand und Theke, das Spielbild hinter dem Loch im Rahmen.
 
 - **Bar-Szene:** die Szene zum Quatschen, mit Avatar und kleinem Spielbild. Die Regie erkennt sie daran, dass `Regie Bar` darin liegt, der Name ist egal. Sie darf in anderen Szenen stecken.
-- Mehr als diese eine Szene braucht es nicht. Seine Gameplay-Szene und alle anderen bleiben, wie sie sind. Wechselt die Bar, während er spielt, gehen die Tore zu, sobald er zurück in der Bar ist.
+- Mehr als diese eine Szene braucht die Bar nicht. In seine Gameplay-Szene und die anderen kommen höchstens seine Alerts dazu (siehe unten), sonst bleiben sie, wie sie sind. Wechselt die Bar, während er spielt, gehen die Tore zu, sobald er zurück in der Bar ist.
 - Avatar, Spielbild und Alerts sind seine eigenen Quellen. Die Regie braucht eine Freigabe für jede (macht das Werkzeug beim Einbauen) und fasst sonst nichts an.
 - Avatar, Spielbild und Alerts dürfen nicht zusammen in einer Gruppe liegen und nicht gedreht sein. Jede einzeln in einer Gruppe geht.
 - Was sonst noch in der Bar-Szene liegt (alter Hintergrund, Rahmen, alter Chat), verdeckt die Bar oder liegt doppelt. Räum das sinnvoll weg, am besten ausblenden statt löschen, oder arbeite gleich in einer Kopie der Szene.
-- Die Quellen dürfen sich beim Szenenwechsel nicht ausschalten oder neu laden.
+- Die Quellen dürfen sich beim Szenenwechsel nicht ausschalten oder neu laden. Bei den freigegebenen Alerts nimmt `einbauen` die beiden Haken selbst heraus.
+- **Kein Alert darf doppelt kommen.** Jeder Alert muss in allen Szenen, die er im Stream benutzt, **dieselbe** Quelle sein, keine Kopie mit gleichem Link. Fehlt sie in der laufenden Szene, hält OBS sie an, und der alte Alert kommt erst, wenn er in die Bar zurückgeht. `uebersicht` zeigt unter `alertsFehlenIn`, wo sie fehlen, `alerts` legt sie dazu. Liegt dort schon eine Kopie, blende sie nicht nur aus, sondern nimm sie aus der Szene (vorher fragen).
 
 ## Werkzeuge
 
@@ -59,6 +60,7 @@ Alle Antworten sind JSON. `ok: false` heißt: nichts oder nicht alles passiert, 
 | `verbinden -Code CODE` | Löst den Einmal-Code ein, den Toffel dir gegeben hat, und holt unsere OBS-Datei. Einmal nötig |
 | `uebersicht` | Alle Szenen mit Quellen, Art, Reihenfolge, Größe, und was gerade eingebaut ist |
 | `einbauen -Bar SZENE -Avatar QUELLE -Bildschirm QUELLE -Alerts QUELLEN` | Legt die drei Quellen an, gibt seine Quellen frei, sortiert und prüft die Reihenfolge. Beliebig oft wiederholbar, auch mit anderer Auswahl. Avatar, Bildschirm und Alerts darfst du weglassen |
+| `alerts -Szenen "SZENE\|SZENE"` | Legt seine freigegebenen Alerts als dieselbe Quelle auch in diese Szenen, damit keiner doppelt kommt. Danach dort ansehen, ob sie gut stehen |
 | `messen -Was avatar` | Misst aus, wo im Kamerabild die Figur ist, damit sie in jeder Bar gleich gut sitzt. Die Szene mit dem Avatar muss gerade laufen und er davor sitzen |
 | `messen -Was "ALERT"` | Dasselbe für einen Alert. Wartet bis zu 60 Sekunden, in der Zeit einen Testalert auslösen |
 | `lage` | Fragt unseren Server, ob OBS verbunden ist, welche Szene er erkennt und wo die Quellen liegen |
@@ -92,6 +94,7 @@ Lieber ohne Skript? Die Datei ist lesbar und tut genau dasselbe von Hand im Brow
 2. In der Bar-Szene ist die Bar zu sehen, das Spielbild sitzt im Rahmen, der Avatar steht hinter der Theke.
 3. Auf {{ADRESSE}} die Bar wechseln (das macht er, oder du, wenn er dich lässt): Tore zu, Tore auf, alles sitzt wieder.
 4. Avatar und Alerts sind ausgemessen (`uebersicht` zeigt es). Ist er gerade nicht da, hol das nach.
+5. Ein Testalert während des Spiels kommt dort einmal und danach in der Bar nicht noch mal. Unter `alertsFehlenIn` steht keine Szene mehr, die er im Stream benutzt.
 
 Dann sag ihm in zwei, drei Sätzen, was du wo eingebaut hast, wo „ZURUECK“ liegt, und wie er die Bar wechselt.
 

@@ -13,6 +13,7 @@
 
   Was sie in OBS kann, steht unten in ERLAUBT. Was dort fehlt, geht nicht: Stream und Aufnahme steuern, Szenen wechseln, Ton und Mikro,
   deine Quellen ein- und ausblenden, Stream-Schlüssel, Einstellungen anderer Quellen lesen (dort stehen zum Beispiel die Schlüssel deiner Alerts).
+  Zwei Haken an deinen freigegebenen Alerts nimmt sie beim Einbauen heraus, ohne etwas zu lesen (ALERTHAKEN), damit kein Alert neu lädt und noch mal kommt.
 
   Was zum Server geht: welche der freigegebenen Quellen wo liegt (Zahlen), ob gerade Bar oder Spiel läuft, und wie deine Alert-Quellen heißen.
   Keine Bilder, keine anderen Namen.
@@ -45,7 +46,7 @@
 'use strict';
 const REGIE = 'https://regie.example'; // Trägt der Server beim Herunterladen ein, hier und oben bei frame-src. Sonst ändert er nichts
 const MERKZETTEL = 'toffels_regie'; // Name des Eintrags, unter dem OBS sich deine Freigabe merkt
-const FASSUNG = 4; // zählt hoch, wenn sich diese Datei ändert. Die Webseite sagt dann Bescheid, dass es eine neue gibt
+const FASSUNG = 5; // zählt hoch, wenn sich diese Datei ändert. Die Webseite sagt dann Bescheid, dass es eine neue gibt
 const UNSERE = { aufzug: 'Regie Aufzug', bar: 'Regie Bar', hinten: 'Regie Hinten', spiel: 'Regie Gameplay', hoch: 'Regie Hochkant', hochhinten: 'Regie Hochkant Hinten', kamera: 'Regie Kamera Hintergrund' };
 const KAMERA = 'Regie Kamera'; // eigene Szene für die virtuelle Kamera (Beta). Darin stecken deine Bar-Szene und deine Hochkant-Szene
 
@@ -60,7 +61,7 @@ const ERLAUBT = {
     'GetSceneItemTransform', 'SetSceneItemTransform', // Platz und Größe, setzen nur bei freigegebenen und eigenen Quellen
     'CreateSceneItem', 'RemoveSceneItem', 'SetSceneItemEnabled', // hinzufügen, wegnehmen, einblenden: nur unsere eigenen Quellen „Regie …“ und was in der Szene „Regie Kamera“ steckt
     'GetPersistentData', // der eigene Merkzettel
-    'SetInputSettings', // nur für „Regie …“: das Passwort nach dem ersten Start aus der Adresse nehmen
+    'SetInputSettings', // nur für „Regie …“: das Passwort nach dem ersten Start aus der Adresse nehmen. Beim Einrichten dazu ALERTHAKEN
   ],
   // Nur, wenn du diese Datei selbst im Browser öffnest und auf einen Knopf drückst
   einrichten: [
@@ -81,6 +82,10 @@ const BEKANNT = new Map();
 const kenn = (szene, item, lw = '') => szene + '\n' + item + (lw ? '\n' + lw : ''); // lw: Kennung der Hochkant-Leinwand, leer ist die normale
 // Kennungen der freigegebenen Quellen. Nur diese darf der Knopf „Hochkant einbauen“ zusätzlich auf die Hochkant-Leinwand legen
 const FREIE_KENNUNG = new Map();
+// Die einzige Einstellung, die an deinen Quellen geändert werden darf, und nur bei freigegebenen Alerts: „herunterfahren, wenn nicht sichtbar“ und „neu laden, wenn die Szene aktiv wird“ aus
+const ALERTHAKEN = '{"shutdown":false,"restart_when_active":false}';
+// Szene, in die ein Knopf gerade freigegebene Alerts dazulegen darf (deine Gameplay-Szene oder die, die du angehakt hast)
+let DAZU = '';
 // Kennungen der zwei Szenen, die der Knopf „Kamera-Szene bauen“ in „Regie Kamera“ stecken darf
 const KAMERATEILE = new Set();
 
@@ -136,10 +141,11 @@ class Obs {
     // Die Schranke: Was nicht in ERLAUBT steht, verlässt diese Datei nicht. Anlegen, Einblenden und Löschen geht nur bei unseren eigenen Quellen, Verschieben nur bei eigenen und freigegebenen
     if (!DARF.has(art)) return Promise.reject(Error('Nicht erlaubt: ' + art));
     const was = BEKANNT.get(kenn(d.sceneName, d.sceneItemId, d.canvasUuid));
-    if (/^(CreateInput|RemoveInput|SetInputSettings)$/.test(art) && !eigen(d.inputName)) return Promise.reject(Error('Fremde Quelle'));
+    const haken = !ANZEIGE && art === 'SetInputSettings' && K && K.alerts.some((a) => a.name === d.inputName) && d.overlay === true && JSON.stringify(d.inputSettings) === ALERTHAKEN;
+    if (/^(CreateInput|RemoveInput|SetInputSettings)$/.test(art) && !eigen(d.inputName) && !haken) return Promise.reject(Error('Fremde Quelle'));
     if (/^(CreateScene|RemoveScene)$/.test(art) && (d.sceneName !== KAMERA || d.canvasUuid)) return Promise.reject(Error('Fremde Szene'));
     const teil = !ANZEIGE && d.sceneName === KAMERA && !d.canvasUuid && !d.sourceName && KAMERATEILE.has(d.sourceUuid);
-    if (art === 'CreateSceneItem' && !eigen(d.sourceName) && !teil && !(!ANZEIGE && d.canvasUuid && !d.sourceName && FREIE_KENNUNG.has(d.sourceUuid))) return Promise.reject(Error('Fremde Quelle'));
+    if (art === 'CreateSceneItem' && !eigen(d.sourceName) && !teil && !(!ANZEIGE && (d.canvasUuid || (DAZU && d.sceneName === DAZU)) && !d.sourceName && FREIE_KENNUNG.has(d.sourceUuid))) return Promise.reject(Error('Fremde Quelle'));
     if (/^(RemoveSceneItem|SetSceneItemEnabled)$/.test(art) && was !== 'eigen' && was !== 'kamera') return Promise.reject(Error('Fremde Quelle'));
     if (art === 'SetSceneItemTransform' && was !== 'eigen' && was !== 'frei' && was !== 'kamera') return Promise.reject(Error('Fremde Quelle'));
     if (art === 'SetSceneItemIndex' && !was) return Promise.reject(Error('Fremde Quelle'));
@@ -604,6 +610,7 @@ function einrichten() {
   const feld = (l, e) => neu('div', {}, neu('label', { for: e.id, text: l }), e);
   const zwei = neu('section', { hidden: true }, neu('h2', { text: '2. Was darf die Regie verschieben?' }), neu('p', { class: 'klein', text: 'Nur was du hier auswählst. Alles andere in OBS rührt sie nicht an.' }), feld('Deine Bar-Szene', bar), feld('Deine Gameplay-Szene (Beta, darf leer bleiben)', spiel), feld('Dein Avatar', avatar), feld('Dein Spielbild', schirm), neu('label', { text: 'Alerts und andere Einblendungen' }), alerts, vermisst, neu('p', { class: 'klein', text: 'Hattest du vorher schon Browserquellen mit Links von der Regie in OBS? Lösch die zuerst, sonst liegen zwei Bars übereinander.' }), ein);
   const drei = neu('section', { hidden: true }, neu('h2', { text: '3. Einmal ausmessen' }), neu('p', { class: 'klein', text: 'Damit Avatar und Alerts in jeder Bar gleich gut sitzen. OBS macht dafür kurz Bilder der Quelle. Sie bleiben in diesem Fenster, gemerkt werden nur ein paar Zahlen: wo im Bild etwas zu sehen ist.' }), messen);
+  const wach = neu('section', { hidden: true });
   const hszene = neu('select', { id: 'hszene' }), hein = neu('button', { type: 'button', text: 'Hochkant einbauen', onclick: () => tun(hocheinbauen) }), hhin = neu('p', { class: 'klein' }), hteil = neu('div', {}, feld('Deine Hochkant-Szene', hszene), hein);
   const hoch = neu('section', { hidden: true }, neu('h2', { text: 'Hochkant (Beta)' }), neu('p', { class: 'klein', text: 'Für Zuschauer, die Twitch auf dem Handy aufrecht schauen. Freiwillig, dein normales Bild ändert sich dadurch nicht.' }), hhin, hteil);
   const kein = neu('button', { type: 'button', text: 'Kamera-Szene bauen', onclick: () => tun(kamerabauen) }), khin = neu('p', { class: 'klein' });
@@ -617,7 +624,7 @@ function einrichten() {
     FLUECHTIG ? null : neu('section', {}, neu('h2', { text: '1. Mit deinem OBS verbinden' }),
       feld('OBS-Passwort (in OBS: Werkzeuge → WebSocket-Servereinstellungen → Server aktivieren → Verbindungsinformationen anzeigen)', pw),
       feld('Dein Regie-Link (auf der Webseite unter „Einrichten“, der Knopf „Link für die Datei kopieren“)', link), los, status),
-    zwei, drei, hoch, kam, vier));
+    zwei, drei, wach, hoch, kam, vier));
   if (FLUECHTIG) return;
   let schluessel = null, S = {};
 
@@ -640,7 +647,7 @@ function einrichten() {
     if (!m) return sag('Der Regie-Link fehlt oder ist unvollständig. Kopier ihn auf der Webseite noch mal.', 'mies');
     schluessel = null;
     if (o) o.aus();
-    zwei.hidden = drei.hidden = hoch.hidden = kam.hidden = vier.hidden = true;
+    zwei.hidden = drei.hidden = wach.hidden = hoch.hidden = kam.hidden = vier.hidden = true;
     if (!pw.value.trim()) return sag('Das OBS-Passwort fehlt.', 'mies');
     sag('Prüfe deinen Regie-Link …');
     const gilt = await linkGilt(m[1] + '.' + m[2]);
@@ -651,7 +658,7 @@ function einrichten() {
     o = new Obs(pw.value.trim(), (l) => {
       if (l === 'da') tun(async () => { await laden(); sag('Verbunden mit deinem OBS.', 'gut'); });
       else {
-        zwei.hidden = drei.hidden = hoch.hidden = kam.hidden = vier.hidden = true;
+        zwei.hidden = drei.hidden = wach.hidden = hoch.hidden = kam.hidden = vier.hidden = true;
         sag({
           passwort: 'Das OBS-Passwort stimmt nicht. Kopier es in OBS noch mal über „Verbindungsinformationen anzeigen“.',
           ohne: 'Dein OBS hat kein WebSocket-Passwort. Schalte es in OBS unter Werkzeuge → WebSocket-Servereinstellungen ein („Authentifizierung aktivieren“), sonst kann jedes Programm auf deinem PC dein OBS steuern.',
@@ -676,6 +683,7 @@ function einrichten() {
     quellen();
     zwei.hidden = vier.hidden = false;
     zeigMessen();
+    wachzeigen();
     hochzeigen();
     kamerazeigen();
   }
@@ -705,6 +713,7 @@ function einrichten() {
     K = { ...K, alerts: haken.map((name) => K.alerts.find((x) => x.name === name) || neuerAlert(name)) };
     await speichern();
     for (const n of Object.keys(S)) await inhalt(n); // frisch nachsehen: Kennungen der gerade freigegebenen Quellen merken
+    await alertsWach();
     const wo = { sceneName: h.szene, canvasUuid: h.lw }, hier = location.href.split('#')[0], nochmal = () => inhalt(h.szene, h.lw);
     const einst = (a) => ({ url: `${hier}#${a}=${schluessel[1]}`, width: h.b, height: h.h, shutdown: false, restart_when_active: false, webpage_control_level: 0 });
     // Reste aus anderen Hochkant-Szenen und Kopien weg
@@ -816,6 +825,50 @@ function einrichten() {
     if (l.length > 12) throw 'Mehr als 12 Alerts gehen nicht. Nimm ein paar Haken raus.';
     return l;
   };
+  // Ein Alert darf nie neu laden, sonst käme er beim Szenenwechsel noch mal
+  const alertsWach = async () => {
+    const l = [...Object.values(S).flat(), ...HS.flatMap((h) => h.l)];
+    for (const a of K.alerts) if (l.some((i) => i.name === a.name && i.sorte === 'browser_source')) await o.frag('SetInputSettings', { inputName: a.name, inputSettings: JSON.parse(ALERTHAKEN), overlay: true });
+  };
+  // Und er muss überall dieselbe Quelle sein. Gemessen in OBS 33: Liegt sie in der laufenden Szene nicht, hält OBS sie an, und der verpasste Alert kommt erst zurück in der Bar
+  const alertsFehlen = () => Object.keys(S).filter((s) => s !== KAMERA && s !== bar.value && !S[s].some((i) => i.name === bar.value)).map((s) => ({ szene: s, alerts: K.alerts.map((a) => a.name).filter((n) => (S[bar.value] || []).some((i) => i.name === n && i.sorte === 'browser_source') && !S[s].some((i) => i.name === n)) })).filter((x) => x.alerts.length);
+  const wachliste = neu('div'), wachknopf = neu('button', { type: 'button', text: 'Alerts dort dazulegen', onclick: () => tun(async () => {
+    const l = [...wachliste.querySelectorAll('input:checked')].map((i) => i.value);
+    if (!l.length) throw 'Hak mindestens eine Szene an.';
+    await alertsDazu(l);
+  }) });
+  wach.append(neu('h2', { text: 'Damit kein Alert doppelt kommt' }), neu('p', { class: 'klein', text: 'In diesen Szenen fehlen deine Alerts. Kommt einer, während so eine Szene läuft, hält OBS ihn an und zeigt ihn erst später in der Bar. Hak alle Szenen an, die du im Stream benutzt. Hast du dort eine eigene Kopie vom selben Alert, lösch sie vorher.' }), wachliste, wachknopf);
+  function wachzeigen() {
+    const l = alertsFehlen();
+    wach.hidden = !l.length || !Object.values(S).some((x) => x.some((i) => i.name === UNSERE.bar));
+    wachliste.replaceChildren(...l.map((x) => neu('label', { class: 'haken' }, neu('input', { type: 'checkbox', value: x.szene }), `${x.szene} (es fehlt: ${x.alerts.join(', ')})`)));
+  }
+  async function alertsDazu(szenen) {
+    sag('Lege die Alerts dazu …');
+    const s = [];
+    for (const x of szenen) s.push(await alertsIn(x));
+    await laden();
+    const h = s.join('');
+    sag('Fertig.' + (h || ' Deine Alerts laufen dort jetzt mit und kommen nur noch einmal.'), h ? '' : 'gut');
+  }
+  async function alertsIn(szene) {
+    const inBar = await inhalt(bar.value), da = await inhalt(szene), fehlt = K.alerts.map((a) => inBar.find((i) => i.name === a.name && i.kennung)).filter((i) => i && !da.some((x) => x.name === i.name));
+    if (!fehlt.length) return '';
+    const kopie = da.filter((i) => i.sorte === 'browser_source' && !eigen(i.name) && !inBar.some((x) => x.name === i.name)).map((i) => `„${i.name}“`);
+    if (kopie.length) return ` Achtung: ${fehlt.map((i) => `„${i.name}“`).join(', ')} liegt nicht in „${szene}“, dort liegt dafür ${kopie.join(', ')}. Ist das derselbe Alert, kommt er doppelt. Nimm ihn dann aus „${szene}“ heraus und drück noch mal, dann läuft überall derselbe.`;
+    DAZU = szene;
+    try {
+      for (const i of fehlt) {
+        const neues = (await o.frag('CreateSceneItem', { sceneName: szene, sourceUuid: i.kennung, sceneItemEnabled: true })).sceneItemId;
+        await inhalt(szene);
+        const t = Object.fromEntries(['positionX', 'positionY', 'scaleX', 'scaleY', 'rotation', 'alignment', 'cropLeft', 'cropRight', 'cropTop', 'cropBottom'].map((k) => [k, i.t[k]]));
+        await o.frag('SetSceneItemTransform', { sceneName: szene, sceneItemId: neues, sceneItemTransform: t });
+      }
+    } finally {
+      DAZU = '';
+    }
+    return '';
+  }
   async function einbauen() {
     sag('Baue ein … Fenster bitte offen lassen.');
     if (!bar.value) throw 'Wähle deine Bar-Szene.';
@@ -873,6 +926,8 @@ function einrichten() {
         await o.frag('SetSceneItemEnabled', { sceneName: szene, sceneItemId: x.item, sceneItemEnabled: true });
       }
     }
+    await alertsWach();
+    const doppelt = spiel.value ? await alertsIn(spiel.value) : '';
     // Reihenfolge von unten nach oben: Spielbild, Regie Hinten, Avatar, Regie Bar, Alerts, … Aufzug. Deine übrigen Quellen behalten ihren Platz
     const stell = async (szene, name, unter, direkt) => {
       const l = await inhalt(szene), i = oben(l, name), u = oben(l, unter);
@@ -902,7 +957,7 @@ function einrichten() {
       }
     }
     await laden();
-    sag(messen.querySelector('[data-offen]') ? 'Eingebaut. Jetzt noch unten einmal ausmessen, dann bist du fertig.' : 'Eingebaut. Den Rest machst du auf der Webseite.', 'gut');
+    sag(messen.querySelector('[data-offen]') ? 'Eingebaut. Jetzt noch unten einmal ausmessen, dann bist du fertig.' + doppelt : 'Eingebaut. Den Rest machst du auf der Webseite.' + doppelt, doppelt ? '' : 'gut');
   }
   async function entfernen() {
     sag('Räume auf …');
@@ -921,7 +976,7 @@ function einrichten() {
     for (const n of kopien) await o.frag('RemoveInput', { inputName: n }).catch(() => {});
     K = leer();
     await o.frag('SetPersistentData', { ...zettel, slotValue: {} });
-    zwei.hidden = drei.hidden = hoch.hidden = kam.hidden = vier.hidden = true;
+    zwei.hidden = drei.hidden = wach.hidden = hoch.hidden = kam.hidden = vier.hidden = true;
     sag('Alle Quellen, die mit „Regie“ anfangen, und die Freigabe sind weg. Hast du eine umbenannt, lösch sie in OBS selbst. Dein altes Passwort liegt noch im Speicher von OBS: Mach darum in OBS ein neues WebSocket-Passwort. Danach kannst du diese Datei löschen.', 'gut');
   }
 
@@ -1018,6 +1073,7 @@ function einrichten() {
     szenen: Object.entries(S).map(([name, l]) => ({ name, quellenVonUntenNachOben: nurlesen(l) })),
     eingebaut: { bar: mitName(UNSERE.bar), gameplay: mitName(UNSERE.spiel) },
     freigegeben: { avatar: K.avatar && { name: K.avatar.name, ausgemessen: !!K.avatar.m }, bildschirm: K.spiel && K.spiel.name, alerts: K.alerts.map((a) => ({ name: a.name, ausgemessen: !!a.m })) },
+    alertsFehlenIn: alertsFehlen(),
     hochkantBeta: { moeglich: HS.length > 0, eingebaut: (HS.find((h) => h.l.some((i) => i.name === UNSERE.hoch)) || {}).szene || null, szenen: HS.map((h) => ({ name: h.szene, quellenVonUntenNachOben: nurlesen(h.l) })) },
   });
   const live = async () => {
@@ -1055,6 +1111,14 @@ function einrichten() {
       if (d.was === 'avatar' && !K.avatar) throw 'Es ist kein Avatar freigegeben. Erst einbauen.';
       await (a ? messAlert(a) : messAvatar());
       return {};
+    },
+    alerts: async (d) => {
+      const l = d.szenen || [];
+      if (!l.length) throw 'Es fehlen die Szenen.';
+      for (const s of l) if (!Object.hasOwn(S, s) || s === KAMERA) throw `Die Szene „${s}“ gibt es nicht.`;
+      if (!K.alerts.length) throw 'Es ist kein Alert freigegeben. Erst einbauen.';
+      await alertsDazu(l);
+      return uebersicht();
     },
     kamera: async () => (await kamerabauen(), {}),
     entfernen: async () => (await entfernen(), {}),
