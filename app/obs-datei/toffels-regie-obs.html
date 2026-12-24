@@ -961,7 +961,12 @@ function einrichten() {
   }
   async function entfernen() {
     sag('Räume auf …');
-    if ((await o.frag('GetSceneList')).scenes.some((s) => s.sceneName === KAMERA)) await o.frag('RemoveScene', { sceneName: KAMERA }).catch(() => {});
+    const kamerada = async () => (await o.frag('GetSceneList')).scenes.some((s) => s.sceneName === KAMERA);
+    if (await kamerada()) {
+      await o.frag('RemoveScene', { sceneName: KAMERA }).catch(() => {});
+      // OBS führt eine gelöschte Szene noch einen Moment in der Liste, kennt ihren Inhalt aber nicht mehr. Erst weitermachen, wenn sie weg ist
+      for (let i = 0; i < 30 && (await kamerada()); i++) await warte(100);
+    }
     const kopien = new Set(Object.values(UNSERE));
     for (const { sceneName } of (await o.frag('GetSceneList')).scenes)
       for (const i of await inhalt(sceneName)) if (eigen(i.name)) {

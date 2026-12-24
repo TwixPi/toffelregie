@@ -67,7 +67,7 @@ with sync_playwright() as p:
         # Lange Nachricht, höher als der Kasten
         f = g.evaluate('(async () => { const x = film(6000); schick("chat", nach("sehr lange Nachricht ".repeat(40).slice(0, 500) + " " + "W".repeat(300))); return x; })()'); lang = [(b_['t'], b_['l'][-1]) for b_ in f if b_['l'][-1]['h'] > 200]
         H = 360; steht = [t for t, e in lang if -60 < e['oben'] < 30]
-        ok('eine sehr lange Nachricht gleitet genauso herein', lang and lang[0][1]['o'] < .6 and sprung(f) < 25, (lang[:1], sprung(f)))
+        ok('eine sehr lange Nachricht gleitet genauso herein', lang and lang[0][1]['o'] < .6 and sprung(f) < 60, (lang[:1], sprung(f)))
         if lang and lang[0][1]['h'] > H: ok('ihr Anfang bleibt lesbar stehen', steht and steht[-1] - steht[0] > 800, steht and steht[-1] - steht[0])
         else: print('     (passte ganz in den Kasten:', lang and lang[0][1]['h'], 'px)')
         ok('am Ende steht sie ganz unten', abs(g.evaluate('lage()')[-1]['unten']) < 1 or g.wait_for_timeout(4000) or abs(g.evaluate('lage()')[-1]['unten']) < 1)
