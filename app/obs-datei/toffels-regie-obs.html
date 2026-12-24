@@ -729,7 +729,10 @@ function einrichten() {
     for (const a of ['hochhinten', 'hoch']) {
       const n = UNSERE[a], da = (await nochmal()).some((i) => i.name === n);
       if (da) await o.frag('SetInputSettings', { inputName: n, inputSettings: einst(a), overlay: true });
-      else await o.frag('CreateInput', { ...wo, inputName: n, inputKind: 'browser_source', inputSettings: einst(a), sceneItemEnabled: true });
+      else {
+        await o.frag('CreateInput', { ...wo, inputName: n, inputKind: 'browser_source', inputSettings: einst(a), sceneItemEnabled: true });
+        await warte(300); // Kommen mehrere Quellen direkt nacheinander, blitzen in der Vorschau von Aitum Vertical rote Rahmen auf, bis OBS neu startet
+      }
     }
     // Deine freigegebenen Quellen: dieselben wie in der Bar-Szene, kein zweites Mal geöffnet. Zuschnitt und Spiegelung kommen mit
     const breit = Object.values(S).flat(), folge = [K.spiel && K.spiel.name, UNSERE.hochhinten, K.avatar && K.avatar.name, UNSERE.hoch, ...K.alerts.map((a) => a.name)].filter(Boolean);
@@ -737,6 +740,7 @@ function einrichten() {
       const q = breit.find((i) => i.name === n && i.kennung);
       if (!q) continue;
       const neues = (await o.frag('CreateSceneItem', { ...wo, sourceUuid: q.kennung, sceneItemEnabled: true })).sceneItemId;
+      await warte(300);
       await nochmal();
       const { cropLeft, cropRight, cropTop, cropBottom, scaleX } = q.t;
       await o.frag('SetSceneItemTransform', { ...wo, sceneItemId: neues, sceneItemTransform: { cropLeft, cropRight, cropTop, cropBottom, scaleX: scaleX < 0 ? -1 : 1, scaleY: 1 } });
